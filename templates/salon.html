@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block titulo %}Salón{% endblock %}
+
+{% block contenido %}
+
+{% if not turno %}
+  <section class="aviso">
+    <h2>No hay un turno abierto</h2>
+    <p>Abrí el turno para empezar a tomar pedidos.</p>
+    <form method="post" action="{{ url_for('abrir_turno') }}" class="fila-form centrada">
+      <input name="caja_inicial" inputmode="numeric" placeholder="Caja inicial (ej: 100.000)" required>
+      <button class="boton">Abrir turno</button>
+    </form>
+  </section>
+{% else %}
+
+  {# ---------- Resumen del turno (solo el encargado: el personal no ve plata ni horarios) ---------- #}
+  {% if usuario.admin %}
+  <section class="resumen">
+    <div class="dato">
+      <span class="etiqueta">Turno</span>
+      <span class="valor">{{ turno.fecha | fecha }} · desde {{ turno.hora_inicio }}</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Mesas ocupadas</span>
+      <span class="valor">{{ resumen.ocupadas }} <small>de {{ resumen.total_mesas }}</small></span>
+    </div>
+    <div class="dato destacado">
+      <span class="etiqueta">Sin cobrar</span>
+      <span class="valor">{{ resumen.abierto | plata }}</span>
+    </div>
+  </section>
+
+  {# ---------- Equipo de hoy ---------- #}
+  <section class="equipo-hoy">
+    {% for area, nombres in equipo.items() if nombres %}
+      <span><strong>{{ area }}:</strong> {{ nombres | join(', ') }}</span>
+    {% else %}
+      <span>Sin equipo cargado.</span>
+    {% endfor %}
+    <a class="boton-mini ancho-auto" href="{{ url_for('equipo_de_hoy') }}">✏️ Cambiar equipo de hoy</a>
+    {% if stock_bajo %}
+      <a class="aviso-stock" href="{{ url_for('stock') }}">📦 Queda poco de:
+        {% for i in stock_bajo[:4] %}{{ i.nombre }} ({{ i.hay | envases(i.tipo) }}){{ ', ' if not loop.last }}{% endfor %}{{ '…' if stock_bajo | length > 4 }}</a>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# ---------- Filtro por sector (pestañas) ---------- #}
+  <nav class="pestanas" id="pestanas" data-desplegable="📍 ">
+    <button class="pestana activa" data-sector="todos">Todos</button>
+    {% for nombre in sectores %}
+      <button class="pestana" data-sector="{{ nombre }}">{{ nombre }}</button>
+    {% endfor %}
+    <button class="pestana" data-sector="Clientes">👤 Clientes</button>
+  </nav>
+
+  {# ---------- Mesas por sector ---------- #}
+  {% for nombre, mesas in sectores.items() %}
+    <section class="sector" data-sector="{{ nombre }}">
+      <h2>{{ nombre }}</h2>
+      <div class="grilla">
+        {% for mesa in mesas %}
+          {% if mesa.pedido %}
+            {% set aviso = mesa.pedido.ids | select('in', con_aviso) | list %}
+            <a class="mesa ocupada {{ 'demorada' if mesa.pedido.minutos >= 90 }} {{ 'lista' if aviso }}"
+               href="{{ url_for('ver_mesa', mesa_id=mesa.id) }}">
+              <span class="nombre">{{ mesa.nombre }}{% if aviso %} 🔔{% endif %}</span>
+              <span class="total">{{ mesa.pedido.total | plata }}</span>
+              {% if mesa.pedido.nombres %}<span class="nombres-cuenta">{{ mesa.pedido.nombres | join(' · ') }}</span>{% endif %}
+              {% if mesa.pedido.sin_enviar %}<span class="sin-enviar">⚠️ {{ mesa.pedido.sin_enviar }} sin enviar</span>{% endif %}
+              <span class="info">
+                {% if mesa.pedido.cuentas > 1 %}<strong class="dos-cuentas">{{ mesa.pedido.cuentas }} cuentas</strong> · {% endif %}
+                {% if mesa.pedido.personas %}👥 {{ mesa.pedido.personas }} · {% endif %}{{ mesa.pedido.minutos }} min
+              </span>
+            </a>
+          {% elif mesa.unida_a %}
+            {# Mesa sumada a la cuenta de otra (grupo grande) #}
+            <a class="mesa ocupada unida" href="{{ url_for('ver_pedido', pedido_id=mesa.unida_a.pedido_id) }}">
+              <span class="nombre">{{ mesa.nombre }}</span>
+              <span class="info">🔗 con {{ mesa.unida_a.principal }}</span>
+            </a>
+          {% else %}
+            <a class="mesa libre" href="{{ url_for('ver_mesa', mesa_id=mesa.id) }}">
+              <span class="nombre">{{ mesa.nombre }}</span>
+              <span class="info">Libre</span>
+            </a>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+
+  {# ---------- Cuentas de clientes frecuentes (sin mesa) ---------- #}
+  <section class="sector" data-sector="Clientes">
+      <h2>Clientes frecuentes</h2>
+      <div class="grilla">
+        {# Cuenta a nombre, sin mesa: Miguel, Adrián, Luis... aunque estén juntos en la barra #}
+        <a class="mesa libre nueva-cliente" href="{{ url_for('abrir_cuenta_cliente') }}">
+          <span class="nombre">➕ Abrir cuenta</span>
+          <span class="info">a nombre de un cliente</span>
+        </a>
+        {% for cuenta in cuentas_clientes %}
+          <a class="mesa ocupada cliente" href="{{ url_for('ver_pedido', pedido_id=cuenta.id) }}">
+            <span class="nombre">👤 {{ cuenta.cliente }}</span>
+            <span class="total">{{ cuenta.total | plata }}</span>
+            {% if cuenta.sin_enviar %}<span class="sin-enviar">⚠️ {{ cuenta.sin_enviar }} sin enviar</span>{% endif %}
+            <span class="info">{{ cuenta.unidades }} ítems · {{ cuenta.minutos }} min</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+
+  <p class="referencias">
+    <span class="punto libre"></span> Libre
+    <span class="punto ocupada"></span> Ocupada
+    <span class="punto demorada"></span> Más de 90 min
+    <span class="punto lista"></span> 🔔 Comida lista
+    <span class="punto unida"></span> 🔗 Unida a otra mesa
+  </p>
+
+  <script>
+    // Pestañas: muestran solo el sector elegido (sin recargar la página).
+    document.querySelectorAll(".pestana").forEach(boton => {
+      boton.addEventListener("click", () => {
+        document.querySelectorAll(".pestana").forEach(b => b.classList.remove("activa"));
+        boton.classList.add("activa");
+        const elegido = boton.dataset.sector;
+        document.querySelectorAll(".sector").forEach(sec => {
+          sec.hidden = !(elegido === "todos" || sec.dataset.sector === elegido);
+        });
+      });
+    });
+  </script>
+{% endif %}
+
+{% endblock %}

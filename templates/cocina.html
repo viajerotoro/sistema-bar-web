@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+
+{% block contenido %}
+{# La misma pantalla sirve para la cocina (comida) y la barra (tragos).
+   Cada 10 segundos le pide al sistema las comandas nuevas SIN recargar la página:
+   si se corta el Wi-Fi, avisa "sin conexión" y sigue intentando sola (antes quedaba
+   la página de error del celular y nadie se daba cuenta). #}
+<p class="sin-conexion" id="sin-conexion" hidden>⚠️ Sin conexión con el sistema: reintentando…</p>
+<div id="comandas-vivas">
+<div class="cocina-cabecera">
+  <h1>{{ icono }} {{ titulo }}</h1>
+  <span class="chip">{{ comandas | length }} pendiente(s)</span>
+</div>
+
+{% if not turno %}
+  <p class="vacio">No hay un turno abierto.</p>
+{% elif not comandas %}
+  <section class="aviso"><h2>Nada pendiente 👌</h2><p>Las comandas nuevas aparecen solas.</p></section>
+{% else %}
+  <div class="grilla-comandas">
+    {% for c in comandas %}
+      <article class="comanda {{ 'demorada' if c.minutos >= 30 }}">
+        <header>
+          <span class="lugar">{{ c.lugar }}{% if c.mozo %} <small class="mozo">· {{ c.mozo }}</small>{% endif %}</span>
+          <span class="minutos">{{ loop.index }}º · {{ c.hora }} · {{ c.minutos }} min</span>
+        </header>
+        <ul>
+          {% for plato in c.platos %}
+            <li>{{ plato.texto }}{% if plato.nota %}<span class="nota-comanda">📝 {{ plato.nota }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        <form method="post" action="{{ url_for('marcar_listo', sector=sector, pedido_id=c.pedido_id) }}">
+          <input type="hidden" name="ids" value="{{ c.ids | join(',') }}">
+          <button class="boton-listo">LISTO</button>
+        </form>
+      </article>
+    {% endfor %}
+  </div>
+{% endif %}
+</div>
+<script>
+  {
+    const zona = document.getElementById("comandas-vivas");
+    const aviso = document.getElementById("sin-conexion");
+    async function actualizar() {
+      try {
+        const r = await fetch(location.href, {cache: "no-store"});
+        if (r.redirected || !r.ok) { if (r.redirected) location.href = r.url; throw new Error(); }
+        const nueva = new DOMParser().parseFromString(await r.text(), "text/html").getElementById("comandas-vivas");
+        if (nueva && nueva.innerHTML !== zona.innerHTML) zona.innerHTML = nueva.innerHTML;
+        aviso.hidden = true;
+      } catch (e) {
+        aviso.hidden = false;      // se vuelve a intentar en 10 segundos
+      }
+    }
+    setInterval(actualizar, 10000);
+  }
+</script>
+{% endblock %}

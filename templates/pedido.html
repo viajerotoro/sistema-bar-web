@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+{% block titulo %}{{ lugar }}{% endblock %}
+
+{# Un botón de producto (se usa en la carta común y en los grupos de tragos) #}
+{% macro boton_producto(p, destino) %}
+  {% set op = opciones_de(p.nombre) %}
+  <form method="post" action="{{ destino }}" class="producto" data-nombre="{{ p.nombre | lower }}"
+        {% if op %}data-opciones="{{ op | tojson | forceescape }}" data-titulo="{{ p.nombre }}"{% endif %}>
+    <input type="hidden" name="producto_id" value="{{ p.id }}">
+    <input type="hidden" name="nota" value="" class="nota-oculta">
+    <input type="hidden" name="cantidad" value="1" class="cantidad-oculta">
+    <input type="hidden" name="personas" value="2" class="personas-oculta">
+    <button>
+      <span class="nombre">{{ p.nombre }}{% if op %} <small class="con-opciones">▾</small>{% endif %}</span>
+      <span class="precio">{{ p.precio | plata }}</span>
+    </button>
+  </form>
+{% endmacro %}
+
+{% block contenido %}
+<a class="volver" href="{{ url_for('salon') }}">← Volver al salón</a>
+
+<div class="dos-columnas">
+
+  {# ================= CUENTA ================= #}
+  <section class="panel cuenta">
+    <header class="cuenta-cabecera">
+      <h1>{{ lugar }}</h1>
+      {% if pedido %}
+        <span class="chip">Abierta {{ pedido.hora[11:16] }}</span>
+      {% else %}
+        <span class="chip libre">Libre</span>
+      {% endif %}
+    </header>
+
+    {# Cuenta a nombre de un cliente: se puede corregir el nombre #}
+    {% if pedido and pedido.es_cliente and not pedido.mesa_id %}
+      <div class="botones-mesa chicos una">
+        <a class="boton-accion" href="{{ url_for('nombre_de_cuenta', pedido_id=pedido.id) }}">🏷️ Corregir nombre</a>
+      </div>
+    {% endif %}
+
+    {# Personas en la mesa #}
+    {% if pedido %}
+      <div class="personas-mesa">
+        <span>👥 Personas</span>
+        <form method="post" action="{{ url_for('cambiar_personas', pedido_id=pedido.id) }}" class="selector-cantidad chico">
+          <button name="cambio" value="menos">−</button>
+          <span>{{ pedido.personas or '–' }}</span>
+          <button name="cambio" value="mas">+</button>
+        </form>
+      </div>
+    {% else %}
+      <div class="personas-mesa abrir">
+        <span>👥 ¿Cuántas personas se sientan?</span>
+        <div class="selector-cantidad chico">
+          <button type="button" id="personas-menos">−</button>
+          <span id="personas">2</span>
+          <button type="button" id="personas-mas">+</button>
+        </div>
+      </div>
+    {% endif %}
+
+    {% if items %}
+      {# Lo cargado que todavía no se mandó: no le llega a nadie hasta tocar Enviar #}
+      {% set sin_enviar = items | selectattr('enviado_en', 'none') | sum(attribute='cantidad') %}
+      {% if sin_enviar %}
+        <form method="post" action="{{ url_for('enviar_comanda', pedido_id=pedido.id) }}" class="enviar-comanda">
+          <p>⚠️ {{ sin_enviar }} producto(s) sin enviar: la cocina y la barra todavía no los ven.</p>
+          <button class="boton ancho enviar">📤 Enviar comanda</button>
+        </form>
+      {% endif %}
+      <ul class="lista-items">
+        {% for item in items %}
+          <li>
+            <span class="cant">{{ item.cantidad }}×</span>
+            <span class="prod">{{ item.nombre }}
+              {% if item.nota %}<small class="nota-item">📝 {{ item.nota }}</small>{% endif %}
+              {# destino: cocina (comida), barra (solo tragos) o mozo (cervezas, vinos, gaseosas: sin comanda) #}
+              {% if not item.enviado_en %}<small class="estado-cocina sin-enviar">✏️ sin enviar</small>
+              {% elif item.destino == 'mozo' %}<small class="estado-cocina listo">✅ enviado</small>
+              {% elif item.listo_en %}<small class="estado-cocina listo">✅ salió de {{ item.destino }}</small>
+              {% else %}<small class="estado-cocina">{{ '🍳' if item.destino == 'cocina' else '🍸' }} en {{ item.destino }}</small>{% endif %}
+            </span>
+            <span class="precio">{{ item.subtotal | plata }}</span>
+            <form method="post" action="{{ url_for('poner_nota', pedido_id=pedido.id, detalle_id=item.id) }}" class="form-nota">
+              <input type="hidden" name="nota" value="{{ item.nota or '' }}">
+              <button class="boton-mini" title="Nota (ej: poco hielo)">📝</button>
+            </form>
+            <form method="post" action="{{ url_for('quitar_de_pedido', pedido_id=pedido.id, detalle_id=item.id) }}">
+              <button class="boton-mini" title="Quitar uno">−</button>
+            </form>
+            <form method="post" action="{{ url_for('otro_igual', pedido_id=pedido.id, detalle_id=item.id) }}">
+              <button class="boton-mini mas" title="Uno más">+</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+
+      {% if pedido.descuento %}
+        <p class="linea-descuento">Descuento ({{ pedido.motivo_descuento }}) <span>−{{ pedido.descuento | plata }}</span></p>
+      {% endif %}
+
+      <p class="total-grande">Total <span>{{ total | plata }}</span></p>
+      {% if usuario.admin %}
+        <a class="boton ancho" href="{{ url_for('cobrar', pedido_id=pedido.id) }}">Cobrar 💳</a>
+      {% endif %}
+      {% if pedido.mesa_id %}
+        <div class="botones-mesa">
+          <a class="boton secundario" href="{{ url_for('mover_pedido', pedido_id=pedido.id) }}">🔄 Cambiar de mesa</a>
+          <a class="boton secundario" href="{{ url_for('sumar_mesa', pedido_id=pedido.id) }}">➕ Sumar mesa</a>
+        </div>
+      {% endif %}
+      {% if sumadas %}
+        <p class="ayuda mesas-sumadas">🔗 También ocupa:
+          {% for m in sumadas %}
+            <span class="chip">{{ m.nombre }}
+              <form class="en-linea" method="post" action="{{ url_for('soltar_mesa', pedido_id=pedido.id, mesa_id=m.id) }}"
+                    onsubmit="return confirm({{ ('¿Liberar ' ~ m.nombre ~ '?') | tojson | forceescape }});"><button class="boton-mini" title="Liberar">×</button></form>
+            </span>
+          {% endfor %}
+        </p>
+      {% endif %}
+      {% if cambios %}
+        <p class="ayuda historial-mesa">
+          {% for c in cambios %}🔄 {{ c.hora[11:16] }}: {{ c.desde }} → {{ c.hasta }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+        </p>
+      {% endif %}
+    {% else %}
+      <p class="vacio">{{ 'La cuenta está vacía: tocá un producto de la carta.' if pedido else 'Tocá un producto de la carta para abrir la cuenta.' }}</p>
+    {% endif %}
+
+    {# Cuenta abierta por error o que quedó vacía: se puede anular (sin productos ni pagos) #}
+    {% if pedido and not items and usuario.admin %}
+      <form method="post" action="{{ url_for('anular_cuenta', pedido_id=pedido.id) }}"
+            onsubmit="return confirm({{ ('¿Anular la cuenta de ' ~ lugar ~ '? Está vacía.') | tojson | forceescape }});">
+        <button class="boton-accion peligro ancho-completo">🗑️ Anular cuenta vacía</button>
+      </form>
+    {% endif %}
+  </section>
+
+  {# ================= CARTA ================= #}
+  <section class="panel carta">
+    <div class="fila-busqueda">
+      <input id="buscador" class="buscador" type="search" placeholder="🔎 Buscar producto…" autocomplete="off">
+      {# Cuántas unidades se agregan con el próximo toque. Vuelve a 1 después de agregar. #}
+      <div class="selector-cantidad" title="Cantidad a agregar">
+        <button type="button" id="menos">−</button>
+        <span id="cantidad">1</span>
+        <button type="button" id="mas">+</button>
+      </div>
+    </div>
+
+    <nav class="pestanas" id="pestanas-carta" data-desplegable="🍽️ ">
+      <button class="pestana activa" data-cat="todas">Todas</button>
+      {% for categoria in carta %}
+        <button class="pestana" data-cat="{{ categoria }}">{{ categoria }}</button>
+      {% endfor %}
+    </nav>
+
+    {# Si la mesa está libre, el primer producto crea la cuenta (otra URL). #}
+    {% set destino = url_for('agregar_a_pedido', pedido_id=pedido.id) if pedido
+                     else url_for('agregar_a_mesa', mesa_id=mesa_id) %}
+
+    {% for categoria, productos in carta.items() %}
+      <div class="categoria" data-cat="{{ categoria }}">
+        <h3>{{ categoria }}</h3>
+        {% set con_grupos = productos | selectattr('subcategoria') | list %}
+        {% if con_grupos %}
+          {# Tragos por tipo (Gin, Fernet...) y vinos por marca (Salentein, Rutini...) para no ver todo mezclado #}
+          {% set grupos = agrupar_por_subcategoria(productos) %}
+          <nav class="subpestanas">
+            <button type="button" class="subpestana activa" data-sub="todos">Todos</button>
+            {% for grupo, _ in grupos %}
+              <button type="button" class="subpestana" data-sub="{{ grupo }}">{{ grupo }}</button>
+            {% endfor %}
+          </nav>
+          {% for grupo, prods in grupos %}
+            <div class="subgrupo" data-sub="{{ grupo }}">
+              <h4>{{ grupo }}</h4>
+              <div class="grilla-productos">
+                {% for p in prods %}{{ boton_producto(p, destino) }}{% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="grilla-productos">
+            {% for p in productos %}{{ boton_producto(p, destino) }}{% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </section>
+</div>
+
+{# Ventana que aparece al tocar un producto con opciones (gin, crudo, Aperol, Lugarcito) #}
+<dialog id="ventana-opciones" class="ventana">
+  <form method="dialog" class="ventana-contenido">
+    <h2 id="op-titulo"></h2>
+    <p id="op-pregunta" class="ayuda"></p>
+    <div id="op-botones" class="op-botones"></div>
+    <label class="ayuda">Nota (opcional)
+      <input id="op-nota" placeholder="ej: poco hielo, sin cebolla" autocomplete="off">
+    </label>
+    <button type="button" id="op-confirmar" class="boton exito" hidden>Agregar</button>
+    <button value="cancelar" class="boton secundario">Cancelar</button>
+  </form>
+</dialog>
+
+<script>
+  // [ − ] 1 [ + ]: la cantidad elegida viaja con el producto que toques
+  let cantidad = 1;
+  const visor = document.getElementById("cantidad");
+  function ponerCantidad(n) {
+    cantidad = Math.max(1, Math.min(n, 50));
+    visor.textContent = cantidad;
+    visor.classList.toggle("varias", cantidad > 1);
+    document.querySelectorAll(".cantidad-oculta").forEach(i => i.value = cantidad);
+  }
+  document.getElementById("mas").addEventListener("click", () => ponerCantidad(cantidad + 1));
+  document.getElementById("menos").addEventListener("click", () => ponerCantidad(cantidad - 1));
+
+  // Personas al abrir la mesa: viaja con el primer producto que se cargue
+  let personas = 2;
+  const visorPersonas = document.getElementById("personas");
+  function ponerPersonas(n) {
+    personas = Math.max(1, Math.min(n, 99));
+    if (visorPersonas) visorPersonas.textContent = personas;
+    document.querySelectorAll(".personas-oculta").forEach(i => i.value = personas);
+  }
+  document.getElementById("personas-mas")?.addEventListener("click", () => ponerPersonas(personas + 1));
+  document.getElementById("personas-menos")?.addEventListener("click", () => ponerPersonas(personas - 1));
+
+  // Producto con opciones: en vez de cargarse directo, pregunta (¿con qué fruta?).
+  const ventana = document.getElementById("ventana-opciones");
+  let formElegido = null;
+  document.querySelectorAll("form.producto[data-opciones]").forEach(form => {
+    form.addEventListener("submit", e => {
+      if (form.dataset.listo === "1") return;      // ya eligió: que se envíe
+      e.preventDefault();
+      formElegido = form;
+      const datos = JSON.parse(form.dataset.opciones);
+      document.getElementById("op-titulo").textContent = form.dataset.titulo;
+      document.getElementById("op-pregunta").textContent = datos.pregunta;
+      document.getElementById("op-nota").value = "";
+      const caja = document.getElementById("op-botones");
+      const confirmar = document.getElementById("op-confirmar");
+      caja.innerHTML = "";
+      confirmar.hidden = !datos.varias;
+
+      // Carga el producto con lo elegido + la nota escrita
+      const cargar = elegidas => {
+        const extra = document.getElementById("op-nota").value.trim();
+        const partes = [elegidas.join(" + "), extra].filter(Boolean);
+        formElegido.querySelector(".nota-oculta").value = partes.join(" · ");
+        formElegido.dataset.listo = "1";
+        ventana.close();
+        formElegido.requestSubmit();
+      };
+
+      datos.opciones.forEach(opcion => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = datos.varias ? "boton secundario opcion-varias" : "boton";
+        b.textContent = opcion;
+        b.addEventListener("click", () => {
+          if (datos.varias) {
+            b.classList.toggle("elegida");          // varias: se prenden y apagan
+            const n = caja.querySelectorAll(".elegida").length;
+            confirmar.textContent = n ? `Agregar (${n} ${n === 1 ? "fruta" : "frutas"})` : "Agregar sin fruta";
+          } else {
+            cargar([opcion]);                         // una sola: un toque y listo
+          }
+        });
+        caja.appendChild(b);
+      });
+      confirmar.textContent = "Agregar sin fruta";
+      confirmar.onclick = () => cargar([...caja.querySelectorAll(".elegida")].map(b => b.textContent));
+      ventana.showModal();
+    });
+  });
+
+  // 📝 en la cuenta: escribir o cambiar la nota de un renglón
+  document.querySelectorAll("form.form-nota").forEach(form => {
+    form.addEventListener("submit", e => {
+      const campo = form.querySelector("input[name=nota]");
+      const nueva = prompt("Nota para este producto (ej: poco hielo). Vacío = sin nota:", campo.value);
+      if (nueva === null) { e.preventDefault(); return; }   // canceló
+      campo.value = nueva;
+    });
+  });
+
+  // Pestañas de categorías
+  const categorias = document.querySelectorAll(".categoria");
+  document.querySelectorAll("#pestanas-carta .pestana").forEach(boton => {
+    boton.addEventListener("click", () => {
+      document.querySelectorAll("#pestanas-carta .pestana").forEach(b => b.classList.remove("activa"));
+      boton.classList.add("activa");
+      document.getElementById("buscador").value = "";
+      document.querySelectorAll(".producto").forEach(p => p.hidden = false);
+      categorias.forEach(c => c.hidden = !(boton.dataset.cat === "todas" || c.dataset.cat === boton.dataset.cat));
+    });
+  });
+
+  // Subpestañas de tragos: muestran solo el grupo elegido
+  document.querySelectorAll(".subpestana").forEach(boton => {
+    boton.addEventListener("click", () => {
+      const cat = boton.closest(".categoria");
+      cat.querySelectorAll(".subpestana").forEach(b => b.classList.remove("activa"));
+      boton.classList.add("activa");
+      cat.querySelectorAll(".subgrupo").forEach(g =>
+        g.hidden = !(boton.dataset.sub === "todos" || g.dataset.sub === boton.dataset.sub));
+    });
+  });
+
+  // Recordar la pestaña y el grupo elegidos: al agregar un producto la página se recarga,
+  // y así seguís en "Tragos → Fernet" en vez de volver a "Todas".
+  const guardar = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} };
+  const leer = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+  document.querySelectorAll("#pestanas-carta .pestana").forEach(b =>
+    b.addEventListener("click", () => { guardar("pestana", b.dataset.cat); guardar("sub", "todos"); }));
+  document.querySelectorAll(".subpestana").forEach(b =>
+    b.addEventListener("click", () => guardar("sub", b.dataset.sub)));
+  const pestanaGuardada = document.querySelector(`#pestanas-carta .pestana[data-cat="${leer("pestana")}"]`);
+  if (pestanaGuardada) {
+    const sub = leer("sub");
+    pestanaGuardada.click();
+    const subGuardada = document.querySelector(`.subpestana[data-sub="${sub}"]`);
+    if (subGuardada) subGuardada.click();
+  }
+
+  // Buscador: filtra mientras escribís (sin distinguir tildes)
+  const sinTildes = t => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  document.getElementById("buscador").addEventListener("input", e => {
+    const texto = sinTildes(e.target.value.toLowerCase().trim());
+    categorias.forEach(c => {
+      let alguno = false;
+      c.querySelectorAll(".producto").forEach(p => {
+        const coincide = sinTildes(p.dataset.nombre).includes(texto);
+        p.hidden = !coincide;
+        alguno = alguno || coincide;
+      });
+      c.hidden = !alguno;
+      c.querySelectorAll(".subgrupo").forEach(g =>
+        g.hidden = texto !== "" && !g.querySelector(".producto:not([hidden])"));
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block titulo %}Gastos{% endblock %}
+
+{% block contenido %}
+<div class="dos-columnas">
+
+  <section class="panel">
+    <h1>Cargar gasto</h1>
+    <form method="post" class="formulario">
+      <input type="hidden" name="accion" value="agregar">
+      <label>Tipo
+        <select name="tipo">
+          {% for tipo in tipos %}<option>{{ tipo }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Descripción
+        <input name="descripcion" placeholder="ej: Proveedor de bebidas" required>
+      </label>
+      <label>Monto
+        <input name="monto" inputmode="numeric" placeholder="ej: 300.000" required>
+      </label>
+      <button class="boton">Cargar gasto</button>
+      <p class="ayuda">Los gastos se pagan con el efectivo de la caja, por eso restan en el cierre.</p>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Gastos del turno</h2>
+    {% if gastos %}
+      {% for gasto in gastos %}
+        <div class="fila-personal">
+          <div class="datos-personal">
+            <span class="prod"><span class="chip">{{ gasto.tipo }}</span> {{ gasto.descripcion }}</span>
+            <span class="precio">{{ gasto.monto | plata }}</span>
+          </div>
+          <div class="acciones-personal">
+            <button type="button" class="boton-accion" onclick="this.closest('.fila-personal').classList.toggle('editando')">✏️ Editar</button>
+            <form method="post" onsubmit="return confirm({{ ('¿Eliminar el gasto «' ~ gasto.descripcion ~ '» de ' ~ (gasto.monto | plata) ~ '?') | tojson | forceescape }});">
+              <input type="hidden" name="accion" value="eliminar">
+              <input type="hidden" name="gasto_id" value="{{ gasto.id }}">
+              <button class="boton-accion peligro">🗑️ Eliminar</button>
+            </form>
+          </div>
+
+          {# Corrección: aparece al tocar "Editar" #}
+          <form method="post" class="formulario edicion">
+            <input type="hidden" name="accion" value="editar">
+            <input type="hidden" name="gasto_id" value="{{ gasto.id }}">
+            <label>Tipo
+              <select name="tipo">
+                {% for tipo in tipos %}<option {{ 'selected' if tipo == gasto.tipo }}>{{ tipo }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Descripción <input name="descripcion" value="{{ gasto.descripcion }}" required></label>
+            <label>Monto <input name="monto" inputmode="numeric" value="{{ gasto.monto | miles }}" required></label>
+            <button class="boton">Guardar corrección</button>
+          </form>
+        </div>
+      {% endfor %}
+      <p class="total-grande">Total <span>{{ total | plata }}</span></p>
+    {% else %}
+      <p class="vacio">Todavía no hay gastos en este turno.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

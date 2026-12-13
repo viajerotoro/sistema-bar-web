@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block titulo %}Cierre de caja{% endblock %}
+
+{% block contenido %}
+<h1>Cierre de caja · {{ turno.fecha | fecha }}</h1>
+
+{% if contado is not none %}
+  <div class="mensaje">📁 Este turno ya está cerrado. Estás viendo el cierre guardado.</div>
+{% endif %}
+{% if contado is none and d.sueldos_sin_pagar %}
+  <div class="mensaje error">
+    Hay {{ d.sueldos_sin_pagar }} persona(s) del equipo sin cobrar: el efectivo esperado todavía no los descuenta.
+    <a href="{{ url_for('sueldos') }}">Ir a sueldos →</a>
+  </div>
+{% endif %}
+{% if contado is none and d.propina_sin_repartir %}
+  <div class="mensaje error">Hay propina cargada sin repartir: el efectivo esperado todavía no la descuenta.
+    <a href="{{ url_for('propinas') }}">Ir a propinas →</a></div>
+{% elif contado is none and d.propina_desactualizada %}
+  <div class="mensaje error">La propina cambió desde que se repartió. Volvé a repartirla antes de cerrar.
+    <a href="{{ url_for('propinas') }}">Ir a propinas →</a></div>
+{% endif %}
+{% if contado is none and d.mesas_abiertas %}
+  <div class="mensaje error">
+    Hay {{ d.mesas_abiertas }} cuenta(s) sin cerrar. Cobralas antes de cerrar el turno.
+    <a href="{{ url_for('salon') }}">Ir al salón →</a>
+  </div>
+{% endif %}
+
+<div class="dos-columnas">
+
+  <section class="panel">
+    <h2>Ventas por forma de pago</h2>
+    <ul class="lista-items compacta">
+      {% for fila in d.por_forma %}
+        <li><span class="prod">{{ fila.forma }}{% if fila.recargo %} <small class="nota-recargo">+ {{ fila.recargo | plata }} recargo</small>{% endif %}</span><span class="precio">{{ fila.total | plata }}</span></li>
+      {% else %}
+        <li class="vacio">Todavía no hay cobros.</li>
+      {% endfor %}
+    </ul>
+    <p class="total-grande">Vendido <span>{{ d.vendido | plata }}</span></p>
+    {% if d.recargos %}
+      <p class="linea">Recargos de crédito <span>{{ d.recargos | plata }}</span></p>
+      <p class="linea"><strong>Total cobrado</strong> <strong>{{ (d.vendido + d.recargos) | plata }}</strong></p>
+      <p class="ayuda">Los recargos entran por tarjeta: no cambian el efectivo de la caja.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Efectivo en la caja</h2>
+    <ul class="cuenta-cierre">
+      <li><span>Caja inicial</span><span>{{ d.caja_inicial | plata }}</span></li>
+      <li class="suma"><span>+ Cobros en efectivo</span><span>{{ d.cobros_efectivo | plata }}</span></li>
+      <li class="resta"><span>− Gastos</span><span>{{ d.gastos | plata }}</span></li>
+      <li class="resta"><span>− Sueldos en efectivo</span><span>{{ d.sueldos_efectivo | plata }}</span></li>
+      <li class="resta"><span>− Adelantos</span><span>{{ d.adelantos | plata }}</span></li>
+      {% if d.propina_caja %}
+        <li class="{{ 'resta' if d.propina_caja > 0 else 'suma' }}"><span>{{ '− Propina pagada con la caja' if d.propina_caja > 0 else '+ Sobrante de la propina' }}</span><span>{{ d.propina_caja | abs | plata }}</span></li>
+      {% endif %}
+      <li class="resultado"><span>= Efectivo esperado</span><span>{{ d.esperado | plata }}</span></li>
+    </ul>
+
+    {% if contado is not none %}
+      <ul class="cuenta-cierre">
+        <li><span>Efectivo contado</span><span>{{ contado | plata }}</span></li>
+      </ul>
+      <input type="hidden" id="contado" value="{{ contado }}">
+      <p class="diferencia" id="diferencia"></p>
+      {% if observaciones %}<p class="ayuda">📝 {{ observaciones }}</p>{% endif %}
+    {% else %}
+      <form method="post" class="formulario">
+        <label>Efectivo contado
+          <input name="efectivo_contado" id="contado" inputmode="numeric" placeholder="Contalo 3 veces 😉" required>
+        </label>
+        <p class="diferencia" id="diferencia"></p>
+        <label>Observaciones (opcional)
+          <input name="observaciones" placeholder="ej: faltante por vuelto mal dado">
+        </label>
+        <button class="boton ancho" {{ 'disabled' if d.mesas_abiertas }}
+                onclick="return confirm('¿Cerrar el turno? Después no se pueden cargar más pedidos.')">
+          Cerrar turno
+        </button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+
+{# ===================== REVISIÓN: dónde buscar una diferencia ===================== #}
+<section class="panel revision">
+  <h2>🔍 Revisá esto</h2>
+
+  {# Pistas automáticas: aparecen cuando hay diferencia (las calcula la página) #}
+  <div id="pistas" class="pistas" hidden></div>
+
+  <div class="grilla-revision">
+    <div>
+      <h3 class="titulo-area">Cuentas que pagaron distinto</h3>
+      {% if r.pagaron_distinto %}
+        <ul class="lista-items compacta">
+          {% for c in r.pagaron_distinto %}
+            <li>
+              <span class="prod"><a href="{{ url_for('cobrar', pedido_id=c.id) }}">{{ c.lugar }}</a>
+                <small class="ayuda">debía {{ c.debia | plata }} · pagó {{ c.pago | plata }}</small></span>
+              <span class="precio {{ 'rojo' if c.pago < c.debia else 'verde' }}">{{ (c.pago - c.debia) | plata }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+        <p class="ayuda">No cambian la caja (se cuenta lo que se cobró), pero es plata de más o de menos.</p>
+      {% else %}
+        <p class="ayuda">✅ Todas las cuentas pagaron justo.</p>
+      {% endif %}
+    </div>
+
+    <div>
+      <h3 class="titulo-area">Compará con el posnet y el QR</h3>
+      {% if r.control_posnet %}
+        <ul class="lista-items compacta">
+          {% for f in r.control_posnet %}
+            <li><span class="prod">{{ f.forma }}</span><span class="precio">{{ f.total | plata }}</span></li>
+          {% endfor %}
+        </ul>
+        <p class="ayuda">Tiene que dar lo mismo que el cierre del posnet y de la app. Si no da, un pago se cargó con la forma equivocada.</p>
+      {% else %}
+        <p class="ayuda">No hubo cobros con tarjeta, QR ni transferencia.</p>
+      {% endif %}
+    </div>
+
+    <div>
+      <h3 class="titulo-area">Gastos de la noche</h3>
+      {% if r.gastos %}
+        <ul class="lista-items compacta">
+          {% for g in r.gastos %}
+            <li><span class="prod">{{ g.descripcion }} <small class="ayuda">{{ g.tipo }}</small></span><span class="precio">{{ g.monto | plata }}</span></li>
+          {% endfor %}
+        </ul>
+        <p class="ayuda">¿Todos salieron de la caja? ¿Alguno está repetido?</p>
+      {% else %}
+        <p class="ayuda">No hubo gastos.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% if anteriores %}
+  <section class="anteriores">
+    <span class="ayuda">Cierres anteriores:</span>
+    {% for t in anteriores %}
+      <a class="boton-mini ancho-auto {{ 'actual' if t.id == turno.id }}" href="{{ url_for('ver_cierre', turno_id=t.id) }}">{{ t.fecha | fecha }}</a>
+    {% endfor %}
+  </section>
+{% endif %}
+
+<script>
+  const esperado = {{ d.esperado }};
+  // Movimientos de la noche con su monto: si la diferencia es IGUAL a uno, es sospechoso.
+  const candidatos = {{ r.candidatos | tojson }};
+  // Cuentas que pagaron de menos: si sobra justo esa plata, quizás pagaron completo.
+  const cortas = {{ r.pagaron_distinto | tojson }};
+  const plata = n => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("es-AR");
+  // Escapa los textos que escribió alguien (nombres, descripciones) antes de mostrarlos.
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  function pistasPara(dif) {
+    const m = Math.abs(dif), pistas = [];
+    if (dif > 0) {   // SOBRA plata en la caja
+      candidatos.filter(c => c.monto === m).forEach(c => {
+        if (c.clase === "gasto")     pistas.push(`Sobra lo mismo que ${c.texto} (${plata(m)}): ¿salió de verdad de la caja? ¿Está cargado dos veces? ¿Se pagó con plata de otro?`);
+        if (c.clase === "sueldo")    pistas.push(`Sobra lo mismo que ${c.texto}: ¿se le pagó de verdad?`);
+        if (c.clase === "adelanto")  pistas.push(`Sobra lo mismo que ${c.texto}: ¿se le dio de verdad?`);
+        if (c.clase === "pago_otro") pistas.push(`Sobra lo mismo que ${c.texto}: ¿lo pagaron en efectivo y se cargó como ${c.forma}?`);
+      });
+      cortas.filter(c => c.debia - c.pago === m).forEach(c =>
+        pistas.push(`${c.lugar} pagó ${plata(m)} de menos y sobra justo eso: ¿pagó completo y se cargó mal?`));
+    } else {          // FALTA plata en la caja
+      candidatos.filter(c => c.monto === m).forEach(c => {
+        if (c.clase === "pago_efectivo") pistas.push(`Falta lo mismo que ${c.texto}: ¿lo pagaron con tarjeta, QR o transferencia y se cargó como efectivo?`);
+      });
+      pistas.push(`¿Hay algún gasto, sueldo o adelanto de ${plata(m)} que se pagó y no se cargó?`);
+    }
+    return pistas;
+  }
+
+  function actualizar() {
+    const campo = document.getElementById("contado");
+    const caja = document.getElementById("diferencia");
+    const cajaPistas = document.getElementById("pistas");
+    const contado = parseInt((campo.value || "").replace(/\D/g, ""), 10);
+    if (isNaN(contado)) { caja.textContent = ""; cajaPistas.hidden = true; return; }
+
+    const dif = contado - esperado;
+    caja.textContent = dif === 0 ? "✅ Cierra justo"
+                     : dif > 0 ? `Sobran ${plata(dif)}` : `Faltan ${plata(-dif)}`;
+    caja.className = "diferencia " + (dif === 0 ? "ok" : "mal");
+
+    const pistas = dif === 0 ? [] : pistasPara(dif);
+    cajaPistas.hidden = pistas.length === 0;
+    cajaPistas.innerHTML = pistas.map(p => `<p>🔎 ${esc(p)}</p>`).join("");
+  }
+  document.getElementById("contado").addEventListener("input", actualizar);
+  actualizar();
+</script>
+{% endblock %}

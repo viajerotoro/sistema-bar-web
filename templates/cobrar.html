@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block titulo %}Cobrar {{ pedido.lugar }}{% endblock %}
+
+{% block contenido %}
+<a class="volver" href="{{ url_for('ver_pedido', pedido_id=pedido.id) if editable else url_for('salon') }}">← Volver</a>
+
+{% if not editable %}
+  <div class="mensaje">🔒 Esta cuenta ya está cerrada. Se muestra solo para consultar: no se puede modificar.</div>
+{% endif %}
+
+<div class="dos-columnas">
+
+  {# ================= RESUMEN DE LA CUENTA ================= #}
+  <section class="panel">
+    <h1>Cobrar · {{ pedido.lugar }}</h1>
+    <ul class="lista-items compacta">
+      {% for item in items %}
+        <li>
+          <span class="cant">{{ item.cantidad }}×</span>
+          <span class="prod">{{ item.nombre }}</span>
+          <span class="precio">{{ item.subtotal | plata }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="linea">Subtotal <span>{{ subtotal | plata }}</span></p>
+    {% if pedido.descuento %}
+      <p class="linea-descuento">Descuento ({{ pedido.motivo_descuento }}) <span>−{{ pedido.descuento | plata }}</span></p>
+    {% endif %}
+    <p class="total-grande">Total <span>{{ total | plata }}</span></p>
+
+    {% if editable %}
+    <details class="desplegable">
+      <summary>Aplicar descuento</summary>
+      <form method="post" action="{{ url_for('aplicar_descuento', pedido_id=pedido.id) }}" class="formulario">
+        <label>Motivo
+          <select name="motivo" id="motivo">
+            <option value="Empleado">Empleado (paga la mitad)</option>
+            <option value="Gesto">Gesto de la casa</option>
+            <option value="">Quitar descuento</option>
+          </select>
+        </label>
+        <label id="campo-monto" hidden>Monto del descuento
+          <input name="monto" inputmode="numeric" placeholder="ej: 2.000" value="0">
+        </label>
+        <button class="boton secundario">Aplicar</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+
+  {# ================= PAGOS ================= #}
+  <section class="panel">
+    <h2>Pagos</h2>
+
+    {% if pagos %}
+      <ul class="lista-items compacta">
+        {% for pago in pagos %}
+          <li>
+            <span class="prod">{{ pago.forma }}
+              {% if pago.recargo %}<small class="nota-recargo">+ {{ pago.recargo | plata }} recargo</small>{% endif %}
+              {% if pago.propina %}<small class="nota-propina">+ {{ pago.propina | plata }} propina</small>{% endif %}
+              {% if pago.recargo or pago.propina %}<small class="ayuda">Cobrado: {{ (pago.monto + pago.recargo + pago.propina) | plata }}</small>{% endif %}
+            </span>
+            <span class="precio">{{ pago.monto | plata }}</span>
+            {% if editable %}
+            <form method="post" action="{{ url_for('borrar_pago', pedido_id=pedido.id, pago_id=pago.id) }}">
+              <button class="boton-mini" title="Borrar pago">×</button>
+            </form>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="vacio">Todavía no hay pagos.</p>
+    {% endif %}
+
+    <div class="estado-pago {{ 'completo' if falta == 0 else ('de-mas' if falta < 0 else '') }}">
+      {% if falta > 0 %}
+        Falta cobrar <strong>{{ falta | plata }}</strong>
+      {% elif falta == 0 %}
+        ✅ Pagado completo
+      {% else %}
+        Pagaron <strong>{{ (-falta) | plata }}</strong> de más
+      {% endif %}
+    </div>
+
+    {% if falta > 0 and editable %}
+      <form method="post" action="{{ url_for('registrar_pago', pedido_id=pedido.id) }}" class="formulario">
+        <div class="formas-pago">
+          {% for forma in formas %}
+            <label class="opcion">
+              <input type="radio" name="forma_pago_id" value="{{ forma.id }}" data-recargo="{{ forma.recargo_pct }}" data-efectivo="{{ forma.es_efectivo }}" {{ 'checked' if loop.first }}>
+              <span>{{ forma.nombre }}{% if forma.recargo_pct %} <small>+{{ forma.recargo_pct }}%</small>{% endif %}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <label>Monto que cubre de la cuenta
+          <input name="monto" id="monto-pago" inputmode="numeric" value="{{ falta | miles }}">
+        </label>
+
+        {# Propina al cobrar: lo que el cliente dice al pagar #}
+        <fieldset class="propina-cobro">
+          <legend>Propina</legend>
+          <div class="formas-pago">
+            <label class="opcion"><input type="radio" name="propina_tipo" value="ninguna" checked><span>Sin propina</span></label>
+            <label class="opcion"><input type="radio" name="propina_tipo" value="diez"><span>+10%</span></label>
+            <label class="opcion"><input type="radio" name="propina_tipo" value="total"><span>Cobrame en total</span></label>
+          </div>
+          <label id="campo-propina" hidden><span id="texto-propina">Monto de la propina</span>
+            <input name="propina_valor" id="propina-valor" inputmode="numeric" placeholder="ej: 2.000">
+          </label>
+        </fieldset>
+
+        <div class="posnet" id="posnet" hidden></div>
+        <button class="boton">Registrar pago</button>
+        <p class="ayuda">Para dividir la cuenta, cambiá el monto y registrá cada parte por separado.</p>
+      </form>
+    {% endif %}
+
+    {% if editable %}
+    {% if sin_enviar %}
+      <p class="mensaje error">⚠️ Hay {{ sin_enviar }} producto(s) que el mozo cargó pero <strong>nunca envió</strong>:
+        la cocina y la barra no los vieron. Revisá que se hayan servido antes de cerrar.</p>
+    {% endif %}
+    {% set aviso_cierre = [] %}
+    {% if falta != 0 %}{% set _ = aviso_cierre.append('Lo pagado no coincide con el total.') %}{% endif %}
+    {% if sin_enviar %}{% set _ = aviso_cierre.append('Hay productos sin enviar (se van a dar por servidos).') %}{% endif %}
+    <form method="post" action="{{ url_for('cerrar_pedido', pedido_id=pedido.id) }}"
+          onsubmit="return {{ 'true' if not aviso_cierre else 'confirm(' ~ ((aviso_cierre | join(' ')) ~ ' ¿Cerrar igual?') | tojson | forceescape ~ ')' }};">
+      {# Se puede cerrar si hay pagos, o si no hay nada que cobrar (ej: invitación de la casa al 100%) #}
+      <button class="boton ancho {{ 'exito' if falta == 0 else 'secundario' }}" {{ 'disabled' if not pagos and falta != 0 }}>
+        Cerrar cuenta y liberar mesa
+      </button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+
+<script>
+  // El monto del descuento solo se pide para "Gesto" (el de empleado se calcula solo).
+  const motivo = document.getElementById("motivo");
+  const campoMonto = document.getElementById("campo-monto");
+  motivo.addEventListener("change", () => campoMonto.hidden = motivo.value !== "Gesto");
+
+  // Cuánto cobrar: lo que cubre de la cuenta + recargo (crédito) + propina.
+  const cajaPosnet = document.getElementById("posnet");
+  const montoPago = document.getElementById("monto-pago");
+  const valorPropina = document.getElementById("propina-valor");
+  const campoPropina = document.getElementById("campo-propina");
+  const textoPropina = document.getElementById("texto-propina");
+  const plata = n => "$" + Math.round(n).toLocaleString("es-AR");
+  const numero = campo => parseInt((campo?.value || "").replace(/\D/g, ""), 10) || 0;
+
+  function actualizarPosnet() {
+    if (!cajaPosnet) return;
+    const forma = document.querySelector("input[name=forma_pago_id]:checked");
+    const tipo = document.querySelector("input[name=propina_tipo]:checked")?.value || "ninguna";
+    const pct = Number(forma?.dataset.recargo || 0);
+    const monto = numero(montoPago);
+
+    campoPropina.hidden = tipo !== "total";
+    textoPropina.textContent = "¿Cuánto te dijo que le cobres en total?";
+
+    let propina = 0, error = "";
+    if (tipo === "diez") propina = Math.round(monto * 0.10);
+    if (tipo === "total") {
+      const total = numero(valorPropina);
+      if (total && total < monto) error = "El total que pidió es menor que la cuenta.";
+      propina = Math.max(total - monto, 0);
+    }
+    // El recargo va sobre todo lo que pasa por el posnet (cuenta + propina).
+    const recargo = Math.round((monto + propina) * pct / 100);
+
+    cajaPosnet.hidden = monto === 0 || (pct === 0 && propina === 0 && !error);
+    const donde = forma?.dataset.efectivo === "1" ? "Cobrá" : "Pasá";
+    const lugar = forma?.dataset.efectivo === "1" ? "" : " por el posnet";
+    const partes = [plata(monto)];
+    if (recargo) partes.push(`${pct}% de recargo ${plata(recargo)}`);
+    if (propina) partes.push(`propina ${plata(propina)}`);
+    cajaPosnet.innerHTML = error ? `⚠️ ${error}` :
+      `${donde} <strong>${plata(monto + recargo + propina)}</strong>${lugar}
+       <small>(${partes.join(" + ")})</small>`;
+  }
+  document.querySelectorAll("input[name=forma_pago_id], input[name=propina_tipo]")
+    .forEach(r => r.addEventListener("change", actualizarPosnet));
+  montoPago?.addEventListener("input", actualizarPosnet);
+  valorPropina?.addEventListener("input", actualizarPosnet);
+  actualizarPosnet();
+</script>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar{% endblock %}
+
+{% block contenido %}
+<section class="panel entrar">
+  {% if alerta_intentos %}
+    <p class="mensaje error">⚠️ En la última hora hubo muchos PIN o contraseñas mal puestos. Si no fue el personal,
+      puede que alguien esté probando: avisale al encargado.</p>
+  {% endif %}
+  {% if elegido %}
+    <h1>{{ '🔑' if tipo == 'admin' else '👋' }} {{ elegido.nombre }}</h1>
+    <form method="post" class="formulario">
+      <input type="hidden" name="tipo" value="{{ tipo }}">
+      <input type="hidden" name="id" value="{{ elegido.id }}">
+      {% if tipo == 'admin' %}
+        <label>Contraseña <input type="password" name="clave" autocomplete="current-password" autofocus required></label>
+      {% else %}
+        <label>Tu PIN <input type="password" name="clave" inputmode="numeric" maxlength="4"
+               pattern="[0-9]{4}" class="pin sin-puntos" autocomplete="off" autofocus required></label>
+      {% endif %}
+      <button class="boton ancho">Entrar</button>
+    </form>
+    <a class="volver" href="{{ url_for('entrar') }}">← No soy {{ elegido.nombre }}</a>
+  {% else %}
+    <h1>¿Quién sos?</h1>
+    {% if personal %}
+      {% if not turno %}<p class="ayuda">🔒 El turno está cerrado: por ahora solo entra el encargado.</p>{% endif %}
+      <div class="nombres-entrar">
+        {% for p in personal %}
+          {% if p.tiene_pin %}
+            <a class="nombre-entrar {{ 'hoy' if p.hoy }}" href="{{ url_for('entrar', tipo='personal', id=p.id) }}">
+              {{ p.nombre }}<small>{{ p.puesto | lower }}</small></a>
+          {% else %}
+            {# Sin PIN todavía: se ve, pero avisa qué hacer #}
+            <div class="nombre-entrar sin-pin">{{ p.nombre }}<small>🔒 sin PIN: pedíselo al encargado</small></div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+    <h2 class="titulo-area">Encargado</h2>
+    <div class="nombres-entrar">
+      {% for a in admins %}
+        <a class="nombre-entrar admin" href="{{ url_for('entrar', tipo='admin', id=a.id) }}">🔑 {{ a.nombre }}</a>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

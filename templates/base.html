@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Bar{% endblock %} · Bar Referencia</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css', v=version_de('estilo.css')) }}">
+</head>
+<body>
+  {% set pantalla = request.endpoint %}
+  {# Las pantallas del menú: (nombre, ícono, a dónde va, en qué pantallas se marca como activa) #}
+  {# Menú: [nombre, ícono, link, pantallas, solo_admin] #}
+  {% set todas = [
+    ('Salón', '🪑', url_for('salon'), ['salon', 'ver_mesa', 'ver_pedido', 'cobrar', 'mover_pedido', 'sumar_mesa', 'abrir_cuenta_cliente', 'nombre_de_cuenta'], false),
+    ('Gastos', '🧾', url_for('gastos'), ['gastos'], true),
+    ('Sueldos', '💵', url_for('sueldos'), ['sueldos'], true),
+    ('Propinas', '💰', url_for('propinas'), ['propinas'], true),
+    ('Cierre', '📊', url_for('cierre'), ['cierre', 'ver_cierre'], true),
+    ('Equipos', '📅', url_for('equipos'), ['equipos', 'equipo_de_hoy'], true),
+    ('Personal', '👥', url_for('personal'), ['personal'], true),
+    ('Carta', '🍽️', url_for('editar_carta'), ['editar_carta'], true),
+    ('Stock', '📦', url_for('stock'), ['stock', 'contar_stock', 'editar_insumo', 'lista_almacen'], true),
+    ('Cocina', '🍳', url_for('cocina'), ['cocina'], false),
+    ('Barra', '🍸', url_for('barra'), ['barra'], false),
+    ('Copias', '💾', url_for('copias'), ['copias'], true),
+    ('Usuarios', '🔑', url_for('usuarios'), ['usuarios'], true),
+  ] %}
+  {% set secciones = [] %}
+  {% if usuario %}
+    {% for s in todas if usuario.admin or not s[4] %}{% set _ = secciones.append(s[:4]) %}{% endfor %}
+  {% endif %}
+
+  <header class="barra-superior">
+    <a class="marca" href="{{ url_for('salon') }}">🍸 <span>Bar Referencia</span></a>
+    {% if usuario %}<a class="conectar" href="{{ url_for('conectar') }}" title="Conectar un celular o tablet">📱</a>{% endif %}
+
+    {% if usuario %}
+    {# Compu: el menú en una fila #}
+    <nav class="menu">
+      {% for nombre, icono, link, pantallas in secciones %}
+        <a href="{{ link }}" class="{{ 'activo' if pantalla in pantallas }}">{{ nombre }}</a>
+      {% endfor %}
+      <form method="post" action="{{ url_for('salir') }}" class="en-linea">
+        <button class="salir" title="Salir">🚪 {{ usuario.nombre }}</button>
+      </form>
+    </nav>
+
+    {# Celular: un botón ☰ que despliega el menú completo #}
+    <button type="button" class="boton-menu" id="boton-menu" aria-expanded="false">☰ Menú</button>
+    {% endif %}
+  </header>
+
+  <nav class="menu-celular" id="menu-celular" hidden>
+    {% for nombre, icono, link, pantallas in secciones %}
+      <a href="{{ link }}" class="{{ 'activo' if pantalla in pantallas }}"><span>{{ icono }}</span> {{ nombre }}</a>
+    {% endfor %}
+    <a href="{{ url_for('conectar') }}"><span>📱</span> Conectar celular</a>
+    {% if usuario %}
+      <form method="post" action="{{ url_for('salir') }}" class="salir-celular">
+        <button><span>🚪</span> Salir ({{ usuario.nombre }})</button>
+      </form>
+    {% endif %}
+  </nav>
+
+  {# Aviso de comida lista: aparece en todas las pantallas de la barra (no en la de cocina). #}
+  {% if usuario and request.endpoint != 'cocina' %}
+    <div id="aviso-cocina" class="aviso-cocina" hidden></div>
+  {% endif %}
+
+  <main class="contenido">
+    {# Mensajes cortos que deja una pantalla para la siguiente ("Gasto cargado", errores...) #}
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% for categoria, mensaje in mensajes %}
+        <div class="mensaje {{ categoria }}">{{ mensaje }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block contenido %}{% endblock %}
+  </main>
+  <script>
+    // ☰ Menú (celular): abre y cierra la lista de pantallas
+    const botonMenu = document.getElementById("boton-menu");
+    const menuCelular = document.getElementById("menu-celular");
+    if (botonMenu) botonMenu.addEventListener("click", () => {   // en "¿Quién sos?" no hay menú
+      menuCelular.hidden = !menuCelular.hidden;
+      botonMenu.setAttribute("aria-expanded", String(!menuCelular.hidden));
+      botonMenu.textContent = menuCelular.hidden ? "☰ Menú" : "✕ Cerrar";
+    });
+
+    // Filas de pestañas (sectores, categorías de la carta): en el celular se muestran como
+    // un botón que abre una grilla de opciones, con el mismo estilo que el menú ☰
+    // (no el desplegable del teléfono, que se ve distinto en cada celular).
+    // Se arma solo a partir de los botones, así no hay que escribir nada dos veces.
+    document.querySelectorAll("nav.pestanas[data-desplegable]").forEach(fila => {
+      const icono = fila.dataset.desplegable || "";
+      const botones = [...fila.querySelectorAll(".pestana")];
+      const caja = document.createElement("div");
+      caja.className = "selector-pestanas";
+      const abrir = document.createElement("button");
+      abrir.type = "button";
+      abrir.className = "selector-boton";
+      const grilla = document.createElement("div");
+      grilla.className = "selector-opciones";
+      grilla.hidden = true;
+      const opciones = botones.map(b => {
+        const op = document.createElement("button");
+        op.type = "button";
+        op.textContent = b.textContent.trim();
+        op.addEventListener("click", () => { b.click(); grilla.hidden = true; sincronizar(); });
+        grilla.appendChild(op);
+        return op;
+      });
+      const sincronizar = () => {
+        const activo = botones.find(b => b.classList.contains("activa")) || botones[0];
+        abrir.innerHTML = "";
+        abrir.append(icono + activo.textContent.trim());
+        const flecha = document.createElement("span");
+        flecha.textContent = grilla.hidden ? "▾" : "▴";
+        abrir.appendChild(flecha);
+        opciones.forEach((op, i) => op.classList.toggle("activa", botones[i] === activo));
+      };
+      abrir.addEventListener("click", () => { grilla.hidden = !grilla.hidden; sincronizar(); });
+      botones.forEach(b => b.addEventListener("click", () => setTimeout(sincronizar, 0)));
+      caja.append(abrir, grilla);
+      fila.after(caja);
+      sincronizar();
+      // si otra parte de la página cambia la pestaña (ej: al volver de agregar), se sincroniza
+      setTimeout(sincronizar, 50);
+    });
+
+    // Doble toque: cuando un formulario se envía, sus botones se bloquean un momento.
+    // (Si el formulario tenía un "¿Seguro?" y se cancela, no se bloquea nada.)
+    document.addEventListener("submit", e => {
+      setTimeout(() => {
+        if (e.defaultPrevented) return;
+        e.target.querySelectorAll("button").forEach(b => {
+          // Los botones con name/value (ej: Efectivo / Transferencia) se copian antes de bloquearlos
+          b.disabled = true;
+        });
+      }, 0);
+    });
+
+    // Todos los campos de plata muestran el punto de miles (los PIN no: llevan class="sin-puntos") mientras escribís: 300000 -> 300.000
+    // (el servidor ya acepta el número con o sin puntos).
+    document.querySelectorAll('input[inputmode="numeric"]:not(.sin-puntos)').forEach(campo => {
+      const formatear = () => {
+        const digitos = campo.value.replace(/\D/g, "");
+        const desdeElFinal = campo.value.length - (campo.selectionStart ?? campo.value.length);
+        campo.value = digitos ? Number(digitos).toLocaleString("es-AR") : "";
+        // deja el cursor en el mismo lugar (contando desde el final)
+        const pos = Math.max(campo.value.length - desdeElFinal, 0);
+        try { campo.setSelectionRange(pos, pos); } catch (e) {}
+        campo.dispatchEvent(new Event("formateado"));
+      };
+      campo.addEventListener("input", formatear);
+      if (campo.value) formatear();
+    });
+  </script>
+
+  {% if usuario and request.endpoint != 'cocina' %}
+  <script>
+  { // entre llaves: sus nombres (esc, caja...) no chocan con los scripts de cada pantalla
+    // Cada 5 segundos le preguntamos al servidor si hay comida lista.
+    // Sin sonido (en la barra suena la música): la franja titila y, si se puede, el celu vibra.
+    const caja = document.getElementById("aviso-cocina");
+    // Escapa los textos que escribió alguien (nombres de clientes, platos) antes de mostrarlos.
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    let anteriores = new Set();
+
+    async function revisarAvisos() {
+      try {
+        const avisos = await (await fetch("{{ url_for('alertas') }}")).json();
+        const ids = new Set(avisos.map(a => a.pedido_id));
+        const hayNuevo = [...ids].some(id => !anteriores.has(id));
+        anteriores = ids;
+
+        caja.hidden = avisos.length === 0;
+        caja.innerHTML = avisos.map(a =>
+          `<a href="/pedido/${Number(a.pedido_id)}">🔔 <strong>${esc(a.lugar)}</strong>: ${esc(a.platos.join(", "))}</a>`
+        ).join("");
+        if (hayNuevo && navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      } catch (e) { /* si se corta el Wi-Fi un momento, se reintenta en 5 s */ }
+    }
+    revisarAvisos();
+    setInterval(revisarAvisos, 5000);
+    }
+  </script>
+  {% endif %}
+</body>
+</html>

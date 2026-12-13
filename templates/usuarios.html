@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios{% endblock %}
+
+{% block contenido %}
+<div class="dos-columnas">
+  <section class="panel">
+    <h1>🔑 Los que ven todo</h1>
+    <p class="ayuda">Entran con contraseña, a cualquier hora, y ven la plata, los sueldos y los cierres.
+      Pensado para el dueño, el encargado y el desarrollador.</p>
+    {% for a in admins %}
+      <div class="fila-personal">
+        <div class="datos-personal">
+          <span class="prod"><strong>{{ a.nombre }}</strong>{% if a.id == usuario.id and usuario.admin %} <small class="ayuda">(vos)</small>{% endif %}</span>
+        </div>
+        <div class="acciones-personal">
+          <button type="button" class="boton-accion" onclick="this.closest('.fila-personal').classList.toggle('editando')">🔑 Cambiar contraseña</button>
+          {% if not (a.id == usuario.id and usuario.admin) %}
+            <form method="post" onsubmit="return confirm({{ ('¿Dar de baja a ' ~ a.nombre ~ '? Ya no va a poder entrar.') | tojson | forceescape }});">
+              <input type="hidden" name="accion" value="baja">
+              <input type="hidden" name="admin_id" value="{{ a.id }}">
+              <button class="boton-accion peligro">⛔ Dar de baja</button>
+            </form>
+          {% endif %}
+        </div>
+        <form method="post" class="formulario edicion">
+          <input type="hidden" name="accion" value="clave">
+          <input type="hidden" name="admin_id" value="{{ a.id }}">
+          <label>Contraseña nueva <input type="password" name="clave" autocomplete="new-password" required></label>
+          <label>Repetila <input type="password" name="repetir" autocomplete="new-password" required></label>
+          <button class="boton">Guardar</button>
+        </form>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="panel">
+    <h2>➕ Agregar a alguien que vea todo</h2>
+    <form method="post" class="formulario">
+      <input type="hidden" name="accion" value="agregar">
+      <label>Nombre <input name="nombre" placeholder="ej: el dueño" required></label>
+      <label>Contraseña (mínimo 6) <input type="password" name="clave" autocomplete="new-password" required></label>
+      <label>Repetila <input type="password" name="repetir" autocomplete="new-password" required></label>
+      <button class="boton">Agregar</button>
+    </form>
+    <h2 class="titulo-area">👥 El personal</h2>
+    <p class="ayuda">Mozos, bartenders y cocina entran con un PIN de 4 números, solo mientras el turno está abierto.
+      Ven el salón, las mesas, la carta, la cocina y la barra; no cobran ni ven plata.
+      El PIN se pone en <a href="{{ url_for('personal') }}">👥 Personal</a> → Editar.</p>
+    {% if sin_pin %}<p class="mensaje error">⚠️ {{ sin_pin }} persona(s) del personal todavía no tienen PIN.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

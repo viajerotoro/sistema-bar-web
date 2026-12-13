@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block titulo %}Carta y precios{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+  <h1>🍽️ Carta y precios</h1>
+  {% if bloqueada %}
+    <p class="mensaje error">🔒 La jornada está abierta: los precios se cambian antes o después del turno.
+      Podés mirar, pero no modificar.</p>
+  {% else %}
+    <p class="ayuda">Los cambios valen para lo que se cargue desde ahora. Las cuentas ya cobradas no cambian.</p>
+  {% endif %}
+  <div class="buscador-carta">
+    <input type="search" id="buscar-carta" placeholder="🔎 Buscar producto…" autocomplete="off">
+  </div>
+</section>
+
+{% if not bloqueada %}
+<section class="panel">
+  <details>
+    <summary class="titulo-desplegable">➕ Agregar un producto</summary>
+    <form method="post" class="formulario">
+      <input type="hidden" name="accion" value="agregar">
+      <label>Nombre <input name="nombre" required placeholder="ej: Trapiche Malbec"></label>
+      <label>Precio <input name="precio" inputmode="numeric" required placeholder="$"></label>
+      <label>Categoría
+        <select name="categoria_id" id="nueva-categoria" required>
+          {% for c in categorias %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="check-barra"><input type="checkbox" name="va_a_barra" id="nuevo-barra"> 🍸 Lo prepara la barra (le llega comanda al bartender)</label>
+      <label id="campo-subcategoria" hidden>Tipo de trago
+        <select name="subcategoria">
+          <option value="">(sin tipo)</option>
+          {% for s in subcategorias_tragos %}<option>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="boton">Agregar a la carta</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+
+{% for c in categorias %}
+  {% set productos = por_categoria[c.id] %}
+  <section class="panel categoria-editar" id="cat-{{ c.id }}">
+    <details>
+      <summary class="titulo-desplegable">{{ c.nombre }}
+        <small class="ayuda">({{ productos | selectattr('activo') | list | length }} en la carta)</small></summary>
+
+      {% if not bloqueada and productos %}
+        <form method="post" class="aumento"
+              onsubmit="return confirm({{ ('¿Cambiar TODOS los precios de ' ~ c.nombre ~ '?') | tojson | forceescape }});">
+          <input type="hidden" name="accion" value="aumento">
+          <input type="hidden" name="categoria_id" value="{{ c.id }}">
+          <input type="hidden" name="categoria_ancla" value="{{ c.id }}">
+          <span class="aumento-texto">📈 Subir toda la categoría</span>
+          <input name="porcentaje" inputmode="decimal" class="sin-puntos" placeholder="ej: 10" required>
+          <span>%</span>
+          <button class="boton-accion">Aplicar</button>
+        </form>
+      {% endif %}
+
+      {% for p in productos %}
+        <form method="post" class="fila-precio {{ '' if p.activo else 'fuera-de-carta' }}" data-nombre="{{ p.nombre | lower }}">
+          <input type="hidden" name="producto_id" value="{{ p.id }}">
+          <input type="hidden" name="categoria_ancla" value="{{ c.id }}">
+          <input name="nombre" value="{{ p.nombre }}" {{ 'disabled' if bloqueada }} required>
+          <input name="precio" value="{{ p.precio | miles }}" inputmode="numeric" {{ 'disabled' if bloqueada }} required>
+          <label class="check-barra" title="Le llega comanda a la barra">
+            <input type="checkbox" name="va_a_barra" {{ 'checked' if p.va_a_barra }} {{ 'disabled' if bloqueada }}> 🍸</label>
+          {% if not bloqueada %}
+            <button class="boton-accion" name="accion" value="guardar">💾 Guardar</button>
+            <button class="boton-accion {{ 'peligro' if p.activo }}" name="accion" value="alternar"
+                    >{{ '🚫 Sacar' if p.activo else '↩️ Volver' }}</button>
+          {% endif %}
+          {% if not p.activo %}<small class="ayuda">fuera de la carta</small>{% endif %}
+        </form>
+      {% endfor %}
+    </details>
+  </section>
+{% endfor %}
+
+<script>
+  // Buscar: abre las categorías que tienen algo que coincide
+  const sinTildes = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  document.getElementById("buscar-carta").addEventListener("input", e => {
+    const texto = sinTildes(e.target.value.trim());
+    document.querySelectorAll(".categoria-editar").forEach(sec => {
+      let alguna = false;
+      sec.querySelectorAll(".fila-precio").forEach(f => {
+        const ok = !texto || sinTildes(f.dataset.nombre).includes(texto);
+        f.hidden = !ok; alguna = alguna || ok;
+      });
+      sec.hidden = !alguna;
+      sec.querySelector("details").open = !!texto && alguna;
+    });
+  });
+  // Al volver de guardar, deja abierta la categoría en la que estabas
+  if (location.hash) { const d = document.querySelector(location.hash + " details"); if (d) d.open = true; }
+  // "Tipo de trago" solo aparece si la categoría es Tragos
+  const cat = document.getElementById("nueva-categoria");
+  if (cat) {
+    const deBarra = {{ categorias_de_barra | tojson }};
+    const mostrar = () => {
+      const nombre = cat.options[cat.selectedIndex].text;
+      document.getElementById("campo-subcategoria").hidden = nombre !== "Tragos";
+      document.getElementById("nuevo-barra").checked = deBarra.includes(nombre);
+    };
+    cat.addEventListener("change", mostrar); mostrar();
+  }
+</script>
+{% endblock %}

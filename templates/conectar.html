@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Conectar celular{% endblock %}
+
+{% block contenido %}
+<section class="panel angosto centrado">
+  <h1>📱 Conectar un celular o tablet</h1>
+
+  {% if direccion %}
+    <p>Con el celular <strong>conectado al mismo Wi-Fi</strong> que esta compu:</p>
+
+    {% if qr %}
+      <div class="qr">{{ qr | safe }}</div>
+      <p class="ayuda">Abrí la cámara del celular y apuntá al código.</p>
+      <p class="ayuda">O escribí esta dirección en el navegador:</p>
+    {% else %}
+      <p class="ayuda">Escribí esta dirección en el navegador del celular:</p>
+    {% endif %}
+    <p class="direccion">{{ direccion }}</p>
+
+    <details class="desplegable">
+      <summary>¿No conecta?</summary>
+      <ul class="ayuda lista-ayuda">
+        <li>Fijate que el celular esté en el <strong>mismo Wi-Fi</strong> (no con datos móviles).</li>
+        <li>La primera vez, Windows pregunta si permitís el acceso a Python: tocá <strong>Permitir</strong>
+            y tildá <strong>Redes privadas</strong>.</li>
+        <li>Si el Wi-Fi de la compu figura como <strong>"Red pública"</strong>, cambiala a <strong>"Privada"</strong>
+            (Configuración → Red e Internet → Wi-Fi → la red → Tipo de perfil de red).</li>
+        <li>Agregá la página a la pantalla de inicio del celular para abrirla como una app.</li>
+      </ul>
+    </details>
+  {% else %}
+    <p>Esta compu no parece estar conectada a ningún Wi-Fi. Conectala y volvé a entrar a esta pantalla.</p>
+  {% endif %}
+</section>
+{% endblock %}

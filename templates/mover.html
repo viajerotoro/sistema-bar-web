@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Sumar mesa' if modo == 'sumar' else 'Cambiar de mesa' }}{% endblock %}
+
+{% block contenido %}
+<a class="volver" href="{{ url_for('ver_pedido', pedido_id=pedido.id) }}">← Volver a la cuenta</a>
+
+{% if modo == 'sumar' %}
+  <h1>➕ Sumar una mesa a la cuenta de {{ pedido.lugar }}</h1>
+  <p class="ayuda">Para un grupo grande que junta mesas: la mesa que elijas queda ocupada por <strong>esta misma cuenta</strong>.</p>
+{% else %}
+  <h1>🔄 Pasar la cuenta de {{ pedido.lugar }} a…</h1>
+  <p class="ayuda">
+    <strong>Mesa libre:</strong> se pasa la cuenta entera. ·
+    <strong>Mesa con cuenta</strong> (ej: dos parejas que se juntan): comparten la mesa y <strong>cada una sigue con su cuenta</strong>.
+  </p>
+{% endif %}
+
+{% for sector, mesas in sectores.items() %}
+  {# Mover: libres o con otra cuenta (menos la propia). Sumar: solo libres. #}
+  {% set ns = namespace(elegibles=[]) %}
+  {% for m in mesas %}
+    {% if m.id != pedido.mesa_id and (m.libre or (modo == 'mover' and m.con_cuenta)) %}
+      {% set ns.elegibles = ns.elegibles + [m] %}
+    {% endif %}
+  {% endfor %}
+  {% if ns.elegibles %}
+  <section class="sector">
+    <h2>{{ sector }}</h2>
+    <div class="grilla">
+      {% for mesa in ns.elegibles %}
+        {% if modo == 'sumar' %}
+          {% set pregunta = '¿Sumar ' ~ mesa.nombre ~ ' a la cuenta de ' ~ pedido.lugar ~ '?' %}
+        {% elif mesa.con_cuenta %}
+          {% set pregunta = '¿Pasar a ' ~ mesa.nombre ~ '? Cada cuenta sigue separada.' %}
+        {% else %}
+          {% set pregunta = '¿Pasar la cuenta de ' ~ pedido.lugar ~ ' a ' ~ mesa.nombre ~ '?' %}
+        {% endif %}
+        <form method="post" onsubmit="return confirm({{ pregunta | tojson | forceescape }});">
+          <input type="hidden" name="mesa_id" value="{{ mesa.id }}">
+          <button class="mesa {{ 'libre' if mesa.libre else 'ocupada' }} boton-mesa">
+            <span class="nombre">{{ mesa.nombre }}</span>
+            <span class="info">{{ 'Libre' if mesa.libre else '👥 Con cuenta: se comparte' }}</span>
+          </button>
+        </form>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+{% endfor %}
+{% endblock %}

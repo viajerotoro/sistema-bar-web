@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block titulo %}Equipos de la semana{% endblock %}
+
+{% block contenido %}
+<a class="boton secundario boton-personal" href="{{ url_for('personal') }}">👥 Agregar, editar o dar de baja personal</a>
+
+<div class="cabecera-semana">
+  <a class="boton-mini ancho-auto" href="{{ url_for('equipos', semana=anterior) }}">← Semana anterior</a>
+  <h1>Equipos · {{ noches[0].strftime('%d/%m') }} al {{ noches[-1].strftime('%d/%m') }}</h1>
+  <a class="boton-mini ancho-auto" href="{{ url_for('equipos', semana=siguiente) }}">Semana siguiente →</a>
+</div>
+
+<form method="post">
+  <div class="grilla-noches">
+    {% for noche in noches %}
+      {% set clave = noche.isoformat() %}
+      <section class="panel noche">
+        <h2>{{ dias[noche.weekday()] | capitalize }} <small>{{ noche.strftime('%d/%m') }}</small></h2>
+        {% for area, empleados in grupos.items() %}
+          {% set limite = limites.get(noche.weekday(), {}).get(area, 99) %}
+          {% if limite == 0 %}
+            {# Ej: el jueves no hay bartender, la barra la hace el de caja #}
+            <h3>{{ area }}</h3>
+            <p class="ayuda">Esta noche se hace cargo el de {{ 'Caja' if area == 'Barra' else 'Barra' }}.</p>
+          {% else %}
+          <h3>{{ area }} <span class="contador" data-noche="{{ clave }}" data-area="{{ area }}" data-limite="{{ limite }}"></span></h3>
+          {% for e in empleados %}
+            <label class="tilde">
+              <input type="checkbox" name="{{ clave }}" value="{{ e.id }}" data-area="{{ area }}"
+                     {{ 'checked' if e.id in elegidos[clave] }}>
+              <span>{{ e.nombre }}</span>
+            </label>
+          {% else %}
+            <p class="ayuda">Nadie cargado en {{ area }}.</p>
+          {% endfor %}
+          {% endif %}
+        {% endfor %}
+      </section>
+    {% endfor %}
+  </div>
+  <button class="boton ancho">Guardar equipos</button>
+</form>
+
+<section class="panel whatsapp">
+  <div class="cuenta-cabecera">
+    <h2>📲 Para el grupo del bar y tu jefe</h2>
+    <button class="boton secundario" id="copiar" type="button">Copiar texto</button>
+  </div>
+  <pre id="texto">{{ texto_whatsapp }}</pre>
+  <p class="ayuda">Se arma con lo guardado. Si cambiás algo, guardá primero. Los *asteriscos* salen en negrita en WhatsApp.</p>
+</section>
+
+<p class="ayuda">¿Falta alguien o se fue alguien? Cargalo en <a href="{{ url_for('personal') }}">Personal</a>.</p>
+
+<script>
+  // Cuenta cuántos hay por noche y área ("2 / 3"). Al llegar al límite,
+  // se bloquean las casillas que quedan, así no se puede tildar gente de más.
+  function contar() {
+    document.querySelectorAll(".contador").forEach(c => {
+      const casillas = document.querySelectorAll(`input[name="${c.dataset.noche}"][data-area="${c.dataset.area}"]`);
+      const tildadas = [...casillas].filter(i => i.checked).length;
+      const limite = Number(c.dataset.limite);
+      c.textContent = `· ${tildadas} / ${limite}`;
+      c.classList.toggle("completo", tildadas === limite);
+      c.classList.toggle("pasado", tildadas > limite);
+      casillas.forEach(i => {
+        i.disabled = !i.checked && tildadas >= limite;
+        i.closest(".tilde").classList.toggle("bloqueada", i.disabled);
+      });
+    });
+  }
+  document.querySelectorAll(".tilde input").forEach(i => i.addEventListener("change", contar));
+  contar();
+
+  document.getElementById("copiar").addEventListener("click", async e => {
+    await navigator.clipboard.writeText(document.getElementById("texto").textContent);
+    e.target.textContent = "¡Copiado! ✅";
+    setTimeout(() => e.target.textContent = "Copiar texto", 2000);
+  });
+</script>
+{% endblock %}

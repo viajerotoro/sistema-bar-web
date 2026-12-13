@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block titulo %}{{ insumo.nombre if insumo else 'Agregar al stock' }}{% endblock %}
+
+{% block contenido %}
+<form method="post" class="dos-columnas">
+  <section class="panel">
+    <a class="volver" href="{{ url_for('stock') }}">← Volver al stock</a>
+    <h1>{{ ('📦 ' ~ insumo.nombre) if insumo else '➕ Agregar al stock' }}</h1>
+    {% if insumo %}
+      <p class="ayuda">{% if hay is none %}Hay que contarla para saber cuánto queda.
+        {% else %}Ahora debería haber <strong>{{ '≈' if promedio }}{{ hay | envases(insumo.tipo) }}{{ ' botellas' if insumo.tipo == 'botella' }}</strong>.{% endif %}
+        {% if promedio %} Rinde real: <strong>{{ promedio | envases('botella') }} por botella</strong>.{% endif %}</p>
+    {% endif %}
+    <div class="formulario">
+      <label>Nombre <input name="nombre" value="{{ insumo.nombre if insumo }}" placeholder="ej: Fernet Branca" required></label>
+      <label>¿Cómo se cuenta?
+        <select name="tipo" id="tipo-insumo">
+          <option value="botella" {{ 'selected' if not insumo or insumo.tipo == 'botella' }}>🍾 Botella (de la que salen tragos)</option>
+          <option value="unidad" {{ 'selected' if insumo and insumo.tipo == 'unidad' }}>🍺 Por unidad (cerveza, gaseosa, vino)</option>
+        </select>
+      </label>
+      <label>Avisar cuando quede esto o menos
+        <input name="minimo" inputmode="decimal" class="sin-puntos" value="{{ (insumo.minimo | envases(insumo.tipo)) if insumo else '' }}" placeholder="ej: 2"></label>
+      <button class="boton">💾 Guardar</button>
+    </div>
+    {% if periodos %}
+      <h2 class="titulo-area">📈 Cuánto rindió cada botella</h2>
+      {% for p in periodos %}
+        <p class="fila-rinde">{{ p.desde[8:10] }}/{{ p.desde[5:7] }} → {{ p.hasta[8:10] }}/{{ p.hasta[5:7] }}
+          <span>{% if p.rinde %}<strong class="{{ 'bajo' if promedio and p.rinde < promedio * 0.75 }}">{{ p.rinde | envases('botella') }}</strong>
+            <small class="ayuda">({{ p.porciones | envases('unidad') }} en {{ p.para_porciones | envases('botella') }} bot.)</small>
+            {% else %}<small class="ayuda">sin datos</small>{% endif %}</span></p>
+      {% endfor %}
+    {% endif %}
+    {% if insumo %}
+      <h2 class="titulo-area">✏️ Ajuste manual</h2>
+      <p class="ayuda">Lo que salió sin pasar por una comanda. Así no se confunde con lo que rinde.
+        {% if motivo_copas %}<br>🍷 Si abren esta botella para servir copas, elegí "Abierta para copas":
+        pasa a «{{ copas.nombre }}».{% endif %}</p>
+      <div class="ajuste">
+        <input name="ajuste_cantidad" class="sin-puntos" inputmode="decimal" placeholder="{{ 'bot.' if insumo.tipo == 'botella' else 'unid.' }}">
+        <select name="ajuste_motivo">
+          {% if motivo_copas %}<option>{{ motivo_copas }}</option>{% endif %}
+          <option>Rotura</option><option>Cortesía</option><option>Consumo del personal</option>
+          <option>Se encontró / sobró</option><option>Otro</option>
+        </select>
+        <button class="boton-accion" name="accion" value="ajuste" formnovalidate>Cargar</button>
+      </div>
+    {% endif %}
+    {% if movimientos %}
+      <h2 class="titulo-area">Últimos movimientos</h2>
+      {% for mv in movimientos %}
+        <p class="ayuda">{{ mv.fecha[8:10] }}/{{ mv.fecha[5:7] }} {{ mv.fecha[11:16] }} ·
+          {% if mv.tipo == 'conteo' %}📋 contado: {{ mv.envases | envases(insumo.tipo) }}
+            {% if mv.esperado is not none %}(debía haber {{ mv.esperado | envases(insumo.tipo) }}){% endif %}
+          {% elif mv.tipo == 'ajuste' %}✏️ {{ '+' if mv.envases > 0 else '−' }}{{ (mv.envases | abs) | envases(insumo.tipo) }} ({{ mv.nota }})
+          {% else %}📥 llegaron {{ mv.envases | envases(insumo.tipo) }}{% endif %}</p>
+      {% endfor %}
+    {% endif %}
+    {% if insumo %}
+      <button class="boton-accion peligro" name="accion" value="baja" formnovalidate
+              onclick="return confirm('¿Dejar de controlar esto? (no se borra la carta)');">⛔ Dejar de controlar</button>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>¿Qué productos de la carta lo usan?</h2>
+    <p class="ayuda">Tildá los que descuentan de acá. En una botella elegí cómo sale cada uno:
+      un trago o copa, un doble, o la botella entera (un vino que se vende entero).</p>
+    <input type="search" id="buscar-prod" class="buscador-stock" placeholder="🔎 Buscar en la carta…" autocomplete="off">
+    {% for categoria, productos in carta.items() %}
+      <div class="grupo-unir" data-grupo>
+        <h3 class="titulo-area">{{ categoria }}</h3>
+        {% for p in productos %}
+          <label class="fila-unir" data-nombre="{{ p.nombre | lower }}">
+            <input type="checkbox" name="producto_id" value="{{ p.id }}" {{ 'checked' if p.id in unidos }}>
+            <span>{{ p.nombre }}</span>
+            <select name="uso_{{ p.id }}" class="usa">
+              {% set uso = unidos.get(p.id, '1') %}
+              <option value="1" {{ 'selected' if uso == '1' }}>1 trago/copa</option>
+              <option value="2" {{ 'selected' if uso == '2' }}>doble</option>
+              <option value="entera" {{ 'selected' if uso == 'entera' }}>botella entera</option>
+            </select>
+          </label>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </section>
+</form>
+<script>
+  const tipo = document.getElementById("tipo-insumo");
+  const mostrar = () => {
+    const botella = tipo.value === "botella";
+    document.querySelectorAll(".usa").forEach(c => c.hidden = !botella);
+  };
+  tipo.addEventListener("change", mostrar); mostrar();
+  const sinTildes = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const buscar = document.getElementById("buscar-prod");
+  const filtrar = () => {
+    const t = sinTildes(buscar.value.trim());
+    document.querySelectorAll("[data-grupo]").forEach(g => {
+      let alguno = false;
+      g.querySelectorAll(".fila-unir").forEach(f => {
+        // sin buscar: se ven solo los tildados (para no tener 120 renglones)
+        const ok = t ? sinTildes(f.dataset.nombre).includes(t) : f.querySelector("[type=checkbox]").checked;
+        f.hidden = !ok; alguno = alguno || ok;
+      });
+      g.hidden = !alguno;
+    });
+  };
+  buscar.addEventListener("input", filtrar); filtrar();
+  // Al escribir el nombre de un insumo nuevo, busca solo en la carta
+  const nombre = document.querySelector("input[name=nombre]");
+  if (!nombre.value) nombre.addEventListener("input", () => { buscar.value = nombre.value; filtrar(); });
+</script>
+{% endblock %}

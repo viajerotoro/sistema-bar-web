@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Propinas{% endblock %}
+
+{% block contenido %}
+<h1>💰 Propina de la noche</h1>
+<p class="ayuda">Se reparte entre todo el equipo, en partes iguales y redondeado al mil más cercano.
+  Si se redondea para arriba lo pone la caja; si es para abajo, el sobrante queda en la caja.</p>
+
+<div class="dos-columnas">
+  <section class="panel">
+    <h2>Cargar propina</h2>
+    <form method="post" class="formulario">
+      {% if p.de_cobros.efectivo or p.de_cobros.virtual %}
+        <div class="estado-pago completo">
+          Ya entraron con los cobros ("agregá el 10%"):<br>
+          💵 Efectivo <strong>{{ p.de_cobros.efectivo | plata }}</strong> · 💳 Virtual <strong>{{ p.de_cobros.virtual | plata }}</strong>
+        </div>
+      {% endif %}
+      <label>💵 Efectivo suelto (la que dejan en la mesa)
+        <input name="efectivo" inputmode="numeric" value="{{ p.sueltas.efectivo | miles if p.sueltas.efectivo }}" placeholder="ej: 20.000">
+      </label>
+      <label>💳 Virtual suelta (si no se cargó al cobrar)
+        <input name="virtual" inputmode="numeric" value="{{ p.sueltas.virtual | miles if p.sueltas.virtual }}" placeholder="ej: 8.200">
+      </label>
+      <button class="boton">{{ 'Volver a repartir' if p.reparto else 'Repartir' }}</button>
+      <p class="ayuda">Se reparte entre las {{ equipo | length }} personas del equipo de hoy.</p>
+    </form>
+  </section>
+
+  <section class="panel">
+    {% if p.reparto %}
+      <h2>Reparto</h2>
+      <ul class="cuenta-cierre">
+        <li><span>Propina total</span><span>{{ p.total | plata }}</span></li>
+        <li><span>Entre {{ p.reparto.personas }} personas</span><span>{{ (p.total / p.reparto.personas) | int | plata }} c/u</span></li>
+        <li class="resultado"><span>= A cada uno</span><span>{{ p.reparto.por_persona | plata }}</span></li>
+      </ul>
+
+      {% if p.redondeo > 0 %}
+        <div class="estado-pago">🔼 Se redondeó para arriba: <strong>la caja pone {{ p.redondeo | plata }}</strong></div>
+      {% elif p.redondeo < 0 %}
+        <div class="estado-pago completo">🔽 Se redondeó para abajo: <strong>quedan {{ (-p.redondeo) | plata }} para el bar</strong></div>
+      {% else %}
+        <div class="estado-pago completo">✅ Da justo, sin redondeo</div>
+      {% endif %}
+
+      <p class="ayuda">
+        {% set partes = [] %}
+        {% if p.virtual %}{% set _ = partes.append('la propina virtual') %}{% endif %}
+        {% if p.redondeo > 0 %}{% set _ = partes.append('el redondeo') %}{% endif %}
+        {% if p.redondeo < 0 %}{% set _ = partes.append('menos el sobrante') %}{% endif %}
+        {% if p.desde_caja > 0 %}En el cierre, la caja descuenta {{ p.desde_caja | plata }} ({{ partes | join(' ') if p.redondeo < 0 else partes | join(' + ') }}).
+        {% elif p.desde_caja < 0 %}En el cierre, entran {{ (-p.desde_caja) | plata }} a la caja (el sobrante).
+        {% else %}No cambia el efectivo de la caja.{% endif %}
+      </p>
+
+      <h3 class="titulo-area">A quién</h3>
+      <ul class="lista-items compacta">
+        {% for e in equipo %}
+          <li><span class="prod">{{ e.nombre }} <small class="ayuda">{{ area_de(e.puesto) }}</small></span><span class="precio">{{ p.reparto.por_persona | plata }}</span></li>
+        {% endfor %}
+      </ul>
+      {% if p.desactualizado %}
+        <p class="mensaje error">⚠️ Cambió algo desde el reparto (entró otra propina con un cobro, o cambió el equipo).
+          Tocá <strong>"Volver a repartir"</strong> antes de pagarla.</p>
+      {% endif %}
+    {% else %}
+      <h2>Reparto</h2>
+      <p class="vacio">Cargá la propina y tocá "Repartir".</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

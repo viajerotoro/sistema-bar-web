@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Stock{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+  <h1>📦 Stock de la barra</h1>
+  <p class="ayuda">Lo que se envía en las comandas se descuenta solo. Contá cada tanto (por ejemplo al cerrar
+    o antes de que llegue el proveedor): el sistema te dice qué falta.</p>
+  <div class="botones-stock">
+    <a class="boton" href="{{ url_for('lista_almacen') }}">🛒 Lista para el almacén</a>
+    <a class="boton secundario" href="{{ url_for('contar_stock', modo='contar') }}">📋 Contar lo que hay</a>
+    <a class="boton secundario" href="{{ url_for('contar_stock', modo='compra') }}">📥 Cargar lo que llegó</a>
+    <a class="boton secundario" href="{{ url_for('editar_insumo') }}">➕ Agregar botella o producto</a>
+  </div>
+  {% if bajos %}
+    <p class="mensaje error">⚠️ Queda poco de: {% for i in bajos %}<strong>{{ i.nombre }}</strong> ({{ i.hay | envases(i.tipo) }}){{ ', ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</section>
+
+{% set botellas = lista | selectattr('tipo', 'equalto', 'botella') | list %}
+{% set unidades = lista | selectattr('tipo', 'equalto', 'unidad') | list %}
+
+<section class="panel">
+  <h2>🍾 Botellas</h2>
+  <p class="ayuda">No hace falta medir: contando las botellas cada tanto, el sistema aprende cuántos tragos
+    (o copas) rinde cada una de verdad.</p>
+  {% for i in botellas %}
+    <a class="fila-stock {{ 'bajo' if i.bajo }}" href="{{ url_for('editar_insumo', insumo_id=i.id) }}">
+      <span>{{ i.nombre }}
+        <small class="ayuda">
+          {% if not i.productos %}⚠️ sin productos unidos
+          {% elif i.rinde %}rinde {{ i.rinde | envases('botella') }} por botella
+          {% else %}{{ i.desde_conteo | envases('unidad') }} vendidos desde el conteo · el rinde aparece en el próximo conteo{% endif %}
+        </small></span>
+      <strong>{% if i.hay is none %}a contar{% else %}{{ '≈' if i.rinde }}{{ i.hay | envases('botella') }} bot.{% endif %}</strong>
+    </a>
+  {% else %}
+    <p class="ayuda">Todavía no hay botellas cargadas.</p>
+  {% endfor %}
+  <form method="post" action="{{ url_for('armar_botellas') }}">
+    <button class="boton-accion">⚡ Armar las botellas de la barra con sus tragos</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>🍺 Por unidad</h2>
+  {% for i in unidades %}
+    <a class="fila-stock {{ 'bajo' if i.bajo }}" href="{{ url_for('editar_insumo', insumo_id=i.id) }}">
+      <span>{{ i.nombre }}</span>
+      <strong>{{ i.hay | envases('unidad') }}</strong>
+    </a>
+  {% else %}
+    <p class="ayuda">Cervezas, gaseosas y vinos se pueden armar de un toque:</p>
+  {% endfor %}
+  <form method="post" action="{{ url_for('armar_stock_por_unidad') }}">
+    <button class="boton-accion">⚡ Sumar todas las cervezas, gaseosas y vinos que falten</button>
+  </form>
+</section>
+{% endblock %}

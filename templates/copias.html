@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Copias de seguridad{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+  <h1>💾 Copias de seguridad</h1>
+  <p class="ayuda">
+    El sistema guarda solo una copia completa al abrirse, al cerrar la caja y cada hora mientras se trabaja.
+    Se guardan las últimas {{ cuantas }}; las más viejas se borran solas.
+  </p>
+  <p class="ayuda">📁 Carpeta: <code>{{ carpeta }}</code></p>
+
+  <form method="post">
+    <button class="boton ancho">💾 Hacer una copia ahora</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Copias guardadas ({{ copias | length }})</h2>
+  {% if copias %}
+    <table class="tabla">
+      <thead><tr><th>Fecha</th><th>Cuándo</th><th>Tamaño</th><th></th></tr></thead>
+      <tbody>
+        {% for c in copias %}
+          <tr>
+            <td>{{ c.fecha.strftime('%d/%m %H:%M') }}</td>
+            <td>{{ motivos.get(c.motivo, c.motivo) }}</td>
+            <td>{{ c.kb | miles }} KB</td>
+            <td><a href="{{ url_for('descargar_copia', nombre=c.archivo) }}">⬇️ Descargar</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="ayuda">Todavía no hay copias. Tocá "Hacer una copia ahora".</p>
+  {% endif %}
+  <p class="ayuda">
+    💡 Bajate una copia al celular o a un pendrive de vez en cuando: si la compu se rompe,
+    las copias de la carpeta se pierden con ella.
+  </p>
+</section>
+{% endblock %}

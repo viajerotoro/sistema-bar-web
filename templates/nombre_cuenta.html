@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Nombre de la cuenta{% endblock %}
+
+{% block contenido %}
+<a class="volver" href="{{ volver }}">← Volver</a>
+<section class="panel angosto">
+  <h1>{{ titulo }}</h1>
+  <form method="post" class="formulario">
+    <label>Nombre (ej: Miguel)
+      <input name="nombre" value="{{ nombre }}" list="clientes" autocomplete="off" autofocus placeholder="Escribí el nombre…">
+    </label>
+    {# Sugerencias: los clientes frecuentes que ya están cargados #}
+    <datalist id="clientes">
+      {% for c in clientes %}<option value="{{ c }}">{% endfor %}
+    </datalist>
+    {% if clientes %}
+      <div class="sugerencias">
+        {% for c in clientes[:12] %}
+          <button type="button" class="pestana" onclick="this.form.nombre.value = this.textContent; this.form.submit();">{{ c }}</button>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <button class="boton">{{ boton }}</button>
+    <p class="ayuda">Si el nombre es nuevo, queda guardado como cliente para la próxima.</p>
+  </form>
+</section>
+{% endblock %}

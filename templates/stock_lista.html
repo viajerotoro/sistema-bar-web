@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block titulo %}Lista para el almacén{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+  <a class="volver" href="{{ url_for('stock') }}">← Volver al stock</a>
+  <h1>🛒 Lista para el almacén</h1>
+  <p class="ayuda">Lo que hay que comprar para que alcance una semana (más el mínimo de cada cosa),
+    según lo que se usó en las últimas 2 semanas.</p>
+  {% if lista %}
+    {% for x in lista %}
+      <div class="fila-compra {{ 'bajo' if x.bajo }}">
+        <span>{{ x.nombre }}
+          <small class="ayuda">quedan {{ '≈' if x.tipo == 'botella' }}{{ x.hay | envases(x.tipo) }}
+            {% if x.semana %}· se usan ≈{{ x.semana | envases('botella') }} por semana{% else %}· bajo el mínimo{% endif %}</small></span>
+        <strong>{{ x.comprar }} {{ 'bot.' if x.tipo == 'botella' else 'u.' }}</strong>
+      </div>
+    {% endfor %}
+    <div class="botones-stock">
+      <button type="button" class="boton secundario" id="copiar-lista">📋 Copiar la lista (para WhatsApp)</button>
+      <a class="boton" href="{{ url_for('contar_stock', modo='compra', lista=1) }}">📥 Ya compré: cargar esta lista</a>
+    </div>
+    <textarea id="texto-lista" readonly hidden>{{ texto }}</textarea>
+  {% else %}
+    <p class="mensaje ok">✔ No hace falta comprar nada por ahora.</p>
+  {% endif %}
+  {% if sin_rinde %}
+    <p class="ayuda">🍾 Todavía no entran en la lista (falta el segundo conteo para saber cuánto rinden):
+      {{ sin_rinde | join(', ') }}.</p>
+  {% endif %}
+</section>
+<script>
+  const boton = document.getElementById("copiar-lista");
+  if (boton) boton.addEventListener("click", async () => {
+    const texto = document.getElementById("texto-lista").value;
+    try { await navigator.clipboard.writeText(texto); boton.textContent = "✔ Copiada"; }
+    catch (e) {   // en algunos celulares sin https no se puede copiar solo: se muestra para copiar a mano
+      const area = document.getElementById("texto-lista"); area.hidden = false; area.select();
+      boton.textContent = "Mantené apretado el texto para copiarlo";
+    }
+  });
+</script>
+{% endblock %}

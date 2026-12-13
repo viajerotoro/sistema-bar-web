@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Primera vez{% endblock %}
+
+{% block contenido %}
+<section class="panel entrar">
+  <h1>🔑 Crear tu usuario</h1>
+  <p class="ayuda">Todavía no hay nadie que pueda ver todo. Creá tu usuario de encargado:
+    con él vas a poder agregar a tu jefe y poner los PIN del personal.</p>
+  <form method="post" class="formulario">
+    <label>Tu nombre <input name="nombre" required autofocus></label>
+    <label>Contraseña (mínimo 6) <input type="password" name="clave" autocomplete="new-password" required></label>
+    <label>Repetí la contraseña <input type="password" name="repetir" autocomplete="new-password" required></label>
+    <button class="boton ancho">Crear y entrar</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titulo %}Personal{% endblock %}
+
+{% block contenido %}
+<div class="dos-columnas">
+  <section class="panel">
+    <h1>➕ Agregar persona</h1>
+    <form method="post" class="formulario">
+      <input type="hidden" name="accion" value="agregar">
+      <label>Nombre <input name="nombre" placeholder="ej: Santiago" required></label>
+      <label>Puesto
+        <select name="puesto">{% for p in puestos %}<option>{{ p }}</option>{% endfor %}</select>
+      </label>
+      <label>Pago por noche <input name="pago" inputmode="numeric" placeholder="ej: 55.000" required></label>
+      <button class="boton">Agregar</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>👥 Personal del bar</h2>
+    {% for area, empleados in grupos.items() %}
+      <h3 class="titulo-area">{{ area }}</h3>
+      {% for e in empleados %}
+        <div class="fila-personal {{ 'inactivo' if not e.activo }}">
+          <div class="datos-personal">
+            <span class="prod"><strong>{{ e.nombre }}</strong>
+              <small class="ayuda">{{ e.puesto | lower }}{% if not e.activo %} · de baja{% endif %}
+                · {{ '🔑 con PIN' if e.pin_hash else '⚠️ sin PIN (no puede entrar)' }}</small></span>
+            <span class="precio">{{ e.pago_por_noche | plata }}</span>
+          </div>
+          <div class="acciones-personal">
+            <button type="button" class="boton-accion" onclick="this.closest('.fila-personal').classList.toggle('editando')">✏️ Editar</button>
+            <form method="post">
+              <input type="hidden" name="accion" value="alternar">
+              <input type="hidden" name="empleado_id" value="{{ e.id }}">
+              <button class="boton-accion {{ 'peligro' if e.activo }}">{{ '⛔ Dar de baja' if e.activo else '✅ Reactivar' }}</button>
+            </form>
+          </div>
+
+          {# Formulario de edición: aparece al tocar "Editar" #}
+          <form method="post" class="formulario edicion">
+            <input type="hidden" name="accion" value="editar">
+            <input type="hidden" name="empleado_id" value="{{ e.id }}">
+            <label>Nombre <input name="nombre" value="{{ e.nombre }}" required></label>
+            <label>Puesto
+              <select name="puesto">
+                {% for p in puestos %}<option {{ 'selected' if p == e.puesto }}>{{ p }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Pago por noche <input name="pago" inputmode="numeric" value="{{ e.pago_por_noche | miles }}" required></label>
+            <button class="boton">Guardar cambios</button>
+          </form>
+          <form method="post" class="formulario edicion">
+            <input type="hidden" name="accion" value="pin">
+            <input type="hidden" name="empleado_id" value="{{ e.id }}">
+            <label>🔑 PIN para entrar (4 números) <input name="pin" class="sin-puntos" inputmode="numeric" maxlength="4"
+                   pattern="[0-9]{4}" placeholder="ej: 4821" autocomplete="off"></label>
+            <button class="boton secundario">Guardar PIN</button>
+          </form>
+        </div>
+      {% else %}
+        <p class="ayuda">Nadie en {{ area }}.</p>
+      {% endfor %}
+    {% endfor %}
+    <p class="ayuda">"Dar de baja" no borra a nadie: sigue apareciendo en los turnos viejos y se puede reactivar.</p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block titulo %}Sueldos{% endblock %}
+
+{% block contenido %}
+<div class="cocina-cabecera">
+  <h1>💵 Sueldos de la noche</h1>
+  {% if sin_pagar %}
+    <span class="chip">{{ sin_pagar }} sin cobrar</span>
+  {% else %}
+    <span class="chip libre">✅ Todos cobraron</span>
+  {% endif %}
+</div>
+<p class="ayuda">Pago de la noche − consumos (el personal paga la mitad) − adelantos = lo que cobra.
+  El efectivo sale de la caja; la transferencia la hace el dueño.</p>
+
+{% if not personas %}
+  <section class="aviso"><h2>No hay equipo cargado</h2>
+    <p><a href="{{ url_for('equipo_de_hoy') }}">Cargá el equipo de hoy</a> para liquidar los sueldos.</p></section>
+{% endif %}
+
+<div class="grilla-sueldos">
+{% for p in personas %}
+  <article class="panel sueldo {{ 'pagado' if p.pagado }}">
+    <header class="cuenta-cabecera">
+      <h2>{{ p.nombre }} <small class="ayuda">{{ p.area }}</small></h2>
+      {% if p.pagado %}<span class="chip libre">✅ Cobró</span>{% endif %}
+    </header>
+
+    <ul class="cuenta-cierre">
+      <li><span>Pago de la noche</span><span>{{ p.pago | plata }}</span></li>
+      {% for c in p.consumos %}
+        <li class="resta"><span>− {{ c.cantidad }}× {{ c.nombre }}
+          {% if not p.pagado %}<form class="en-linea" method="post" action="{{ url_for('borrar_consumo_o_adelanto', te_id=p.te_id, tipo='consumo', item_id=c.id) }}"><button class="boton-mini" title="Borrar">×</button></form>{% endif %}
+        </span><span>{{ c.total | plata }}</span></li>
+      {% endfor %}
+      {% for a in p.adelantos %}
+        <li class="resta"><span>− Adelanto {{ a.hora or '' }}
+          {% if not p.pagado %}<form class="en-linea" method="post" action="{{ url_for('borrar_consumo_o_adelanto', te_id=p.te_id, tipo='adelanto', item_id=a.id) }}"><button class="boton-mini" title="Borrar">×</button></form>{% endif %}
+        </span><span>{{ a.monto | plata }}</span></li>
+      {% endfor %}
+      {% if p.saldo_anterior %}
+        <li class="resta"><span>− Deuda de otro turno</span><span>{{ p.saldo_anterior | plata }}</span></li>
+      {% endif %}
+      <li class="resultado"><span>= Cobra</span><span>{{ p.a_cobrar | plata }}</span></li>
+    </ul>
+
+    {% if p.pagado %}
+      <p class="forma-cobro">
+        {% for pg in p.pagos %}{{ pg.forma }} {{ pg.monto | plata }}{% if not loop.last %} + {% endif %}{% endfor %}
+        {% if not p.pagos %}Sin pagos{% endif %}
+      </p>
+      <form method="post" action="{{ url_for('deshacer_pago_sueldo', te_id=p.te_id) }}"
+            onsubmit="return confirm({{ ('¿Deshacer el pago de ' ~ p.nombre ~ '?') | tojson | forceescape }});">
+        <button class="boton-accion">↩️ Deshacer</button>
+      </form>
+    {% else %}
+      {# ¿Cómo cobra? Un toque y queda registrado #}
+      <form method="post" action="{{ url_for('pagar_sueldo', te_id=p.te_id) }}" class="botones-cobro">
+        <button name="forma" value="efectivo" class="boton">💵 Efectivo</button>
+        <button name="forma" value="transferencia" class="boton secundario">🏦 Transferencia</button>
+        <button name="forma" value="mitad" class="boton secundario">½ Mitad y mitad</button>
+      </form>
+
+      <details class="desplegable">
+        <summary>➕ Consumo o adelanto</summary>
+        <form method="post" action="{{ url_for('cargar_consumo', te_id=p.te_id) }}" class="formulario">
+          <label>Consumo (paga la mitad)
+            <select name="producto_id">
+              {% for pr in productos %}<option value="{{ pr.id }}">{{ pr.nombre }} · {{ (pr.precio // 2) | plata }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Cantidad <input name="cantidad" type="number" min="1" value="1"></label>
+          <button class="boton secundario">Cargar consumo</button>
+        </form>
+        <form method="post" action="{{ url_for('cargar_adelanto', te_id=p.te_id) }}" class="formulario">
+          <label>Adelanto <input name="monto" inputmode="numeric" placeholder="ej: 3.000"></label>
+          <button class="boton secundario">Cargar adelanto</button>
+        </form>
+      </details>
+    {% endif %}
+  </article>
+{% endfor %}
+</div>
+{% endblock %}

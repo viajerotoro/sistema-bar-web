@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Contar stock' if modo == 'contar' else 'Cargar compra' }}{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+  <a class="volver" href="{{ url_for('stock') }}">← Volver al stock</a>
+  {% if modo == 'contar' %}
+    <h1>📋 Contar lo que hay</h1>
+    <p class="ayuda">Escribí lo que contás de verdad. Las botellas abiertas van con coma: media botella = 0,5.
+      Lo que dejes vacío no se cuenta.</p>
+  {% else %}
+    <h1>📥 Cargar lo que llegó</h1>
+    <p class="ayuda">Escribí cuántas unidades o botellas llegaron. Lo vacío no se toca.
+      Arriba está lo que se estaba acabando.</p>
+    {% if sugerido_visible %}<p class="mensaje ok">🛒 Cargué las cantidades de la lista: corregí lo que compraste distinto.</p>{% endif %}
+  {% endif %}
+  <input type="search" id="buscar-stock" class="buscador-stock" placeholder="🔎 Buscar…" autocomplete="off">
+  <form method="post" class="formulario-stock">
+    {% for i in lista %}
+      <label class="fila-contar" data-nombre="{{ i.nombre | lower }}">
+        <span>{{ i.nombre }}
+          {% if modo == 'contar' and i.tipo == 'unidad' %}<small class="ayuda">debería haber {{ i.hay | envases(i.tipo) }}</small>
+          {% elif modo == 'contar' %}<small class="ayuda">botellas, las abiertas a ojo (0,5 = media)</small>
+          {% elif i.id in sugerido %}<small class="ayuda">🛒 quedan {{ '≈' if i.tipo == 'botella' }}{{ i.hay | envases(i.tipo) }} · en la lista: {{ sugerido[i.id] }}</small>{% endif %}
+        </span>
+        <input name="insumo_{{ i.id }}" class="sin-puntos" inputmode="decimal" autocomplete="off"
+               value="{{ sugerido_visible.get(i.id, '') }}"
+               placeholder="{{ 'bot.' if i.tipo == 'botella' else 'unid.' }}">
+      </label>
+    {% endfor %}
+    <button class="boton ancho">{{ '📋 Guardar conteo y ver diferencias' if modo == 'contar' else '📥 Cargar compra' }}</button>
+  </form>
+</section>
+<script>
+  const sinTildes = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  document.getElementById("buscar-stock").addEventListener("input", e => {
+    const t = sinTildes(e.target.value.trim());
+    document.querySelectorAll(".fila-contar").forEach(f => f.hidden = t && !sinTildes(f.dataset.nombre).includes(t));
+  });
+</script>
+{% endblock %}

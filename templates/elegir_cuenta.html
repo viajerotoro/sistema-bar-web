@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}{{ mesa.nombre }}{% endblock %}
+
+{% block contenido %}
+<a class="volver" href="{{ url_for('salon') }}">← Volver al salón</a>
+<h1>{{ mesa.nombre }} · {{ cuentas | length }} cuentas</h1>
+<p class="ayuda">En esta mesa hay cuentas separadas (por ejemplo, dos parejas que se juntaron). Elegí cuál abrir.</p>
+
+<div class="grilla-cuentas">
+  {% for c in cuentas %}
+    <a class="panel cuenta-opcion" href="{{ url_for('ver_pedido', pedido_id=c.id) }}">
+      <span class="titulo-cuenta">{{ c.nombre or ('Cuenta ' ~ loop.index) }}</span>
+      <span class="ayuda">{{ ('venía de ' ~ c.venia_de) if c.venia_de else ('abierta acá a las ' ~ c.hora[11:16]) }}</span>
+      <span class="total">{{ c.total | plata }}</span>
+    </a>
+  {% endfor %}
+</div>
+{% endblock %}

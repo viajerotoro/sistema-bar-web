@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Resultado del conteo{% endblock %}
+
+{% block contenido %}
+<section class="panel">
+  <h1>📋 Resultado del conteo</h1>
+  {% set faltan = resultado | selectattr('diferencia', 'lt', -0.05) | list %}
+  {% set rinden_poco = resultado | selectattr('rinde_bajo') | list %}
+  {% if faltan or rinden_poco %}
+    <p class="mensaje error">⚠️ {% if faltan %}Falta mercadería en {{ faltan | length }} producto(s).{% endif %}
+      {% if rinden_poco %}{{ rinden_poco | length }} botella(s) rindieron bastante menos que lo normal.{% endif %}
+      Revisá si se cargó todo lo que salió (cortesías, roturas, consumo del personal).</p>
+  {% else %}
+    <p class="mensaje ok">✔ Todo normal.</p>
+  {% endif %}
+  {% for r in resultado if r.tipo == 'botella' %}
+    {% if loop.first %}<h2 class="titulo-area">🍾 Botellas: cuánto rindió cada una</h2>{% endif %}
+    {% set p = r.periodo %}
+    <div class="fila-resultado {{ 'falta' if r.rinde_bajo else 'igual' }}">
+      <span>{{ r.nombre }}
+        <small class="ayuda">
+          {% if p and p.rinde %}se usaron {{ p.para_porciones | envases('botella') }} bot.{{ (' (+ ' ~ (p.enteras | envases('unidad')) ~ ' vendidas enteras)') if p.enteras }}
+            · salieron {{ p.porciones | envases('unidad') }}{% if r.promedio %} · lo normal: {{ r.promedio | envases('botella') }}{% endif %}
+          {% elif p %}no hubo ventas o el conteo no alcanza para calcular
+          {% else %}primer conteo: el rinde aparece en el próximo{% endif %}
+        </small></span>
+      <strong>{% if p and p.rinde %}{{ '⚠️ ' if r.rinde_bajo }}{{ p.rinde | envases('botella') }} por bot.{% else %}{{ r.contado | envases('botella') }} bot.{% endif %}</strong>
+    </div>
+  {% endfor %}
+  {% for r in resultado if r.tipo == 'unidad' %}
+    {% if loop.first %}<h2 class="titulo-area">🍺 Por unidad</h2>{% endif %}
+    <div class="fila-resultado {{ 'falta' if r.diferencia < -0.05 else ('sobra' if r.diferencia > 0.05 else 'igual') }}">
+      <span>{{ r.nombre }}<small class="ayuda">debería haber {{ r.hay | envases(r.tipo) }} · contaste {{ r.contado | envases(r.tipo) }}</small></span>
+      <strong>
+        {% if r.diferencia < -0.05 %}faltan {{ (-r.diferencia) | envases(r.tipo) }}
+        {% elif r.diferencia > 0.05 %}sobran {{ r.diferencia | envases(r.tipo) }}
+        {% else %}✔{% endif %}{{ ' bot.' if r.tipo == 'botella' and (r.diferencia > 0.05 or r.diferencia < -0.05) }}
+      </strong>
+    </div>
+  {% endfor %}
+  <p class="ayuda">Desde ahora el sistema cuenta a partir de lo que contaste.</p>
+  <a class="boton secundario" href="{{ url_for('stock') }}">← Volver al stock</a>
+</section>
+{% endblock %}

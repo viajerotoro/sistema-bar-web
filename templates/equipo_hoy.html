@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titulo %}Equipo de hoy{% endblock %}
+
+{% block contenido %}
+<a class="volver" href="{{ url_for('salon') }}">← Volver al salón</a>
+<section class="panel angosto">
+  <h1>Equipo de hoy</h1>
+  <p class="ayuda">Viene del armado del miércoles. Tildá o destildá si alguien faltó o se sumó.</p>
+  <form method="post" class="formulario">
+    {% for area, empleados in grupos.items() %}
+      {% set limite = limites.get(area, 99) %}
+      {% if limite == 0 %}
+        <h3 class="titulo-area">{{ area }}</h3>
+        <p class="ayuda">Esta noche se hace cargo el de {{ 'Caja' if area == 'Barra' else 'Barra' }}.</p>
+      {% else %}
+      <h3 class="titulo-area">{{ area }} <span class="contador" data-area="{{ area }}" data-limite="{{ limite }}"></span></h3>
+      {% for e in empleados %}
+        <label class="tilde">
+          <input type="checkbox" name="empleado_id" value="{{ e.id }}" data-area="{{ area }}" {{ 'checked' if e.id in en_turno }}>
+          <span>{{ e.nombre }}</span>
+        </label>
+      {% endfor %}
+      {% endif %}
+    {% endfor %}
+    <button class="boton">Guardar</button>
+  </form>
+</section>
+
+<script>
+  // Mismo límite que en Equipos: al completar un área, se bloquean las casillas que sobran.
+  function contar() {
+    document.querySelectorAll(".contador").forEach(c => {
+      const casillas = document.querySelectorAll(`input[data-area="${c.dataset.area}"]`);
+      const tildadas = [...casillas].filter(i => i.checked).length;
+      const limite = Number(c.dataset.limite);
+      c.textContent = limite < 99 ? `· ${tildadas} / ${limite}` : `· ${tildadas}`;
+      c.classList.toggle("completo", tildadas === limite);
+      casillas.forEach(i => {
+        i.disabled = !i.checked && tildadas >= limite;
+        i.closest(".tilde").classList.toggle("bloqueada", i.disabled);
+      });
+    });
+  }
+  document.querySelectorAll(".tilde input").forEach(i => i.addEventListener("change", contar));
+  contar();
+</script>
+{% endblock %}
